@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.3 (2026-12-10)
+
+Linux: the AppImage carries update information (AppImageUpdate works, with a .zsync next to it) and AppStream metadata with screenshots for software centres.
+
 ## 2.0.2 (2026-11-24)
 
 FireVoice is now open source, under the MIT license: the code is at github.com/fabwaseem/firevoice.
