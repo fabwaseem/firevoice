@@ -16,6 +16,7 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
 
 [**Download**](https://github.com/fabwaseem/firevoice/releases/latest) ·
 [Website](https://firevoice.fabwaseem.com) ·
+[**Join the Discord**](https://discord.gg/MXDsvSbWv) ·
 [Report a bug](https://github.com/fabwaseem/firevoice/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/fabwaseem/firevoice/issues/new?template=feature_request.yml)
 
