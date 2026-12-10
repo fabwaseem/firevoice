@@ -13,10 +13,11 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
 [![License: MIT](https://img.shields.io/github/license/fabwaseem/firevoice?style=flat-square&color=ff6a3d)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/fabwaseem/firevoice/total?style=flat-square&color=ff6a3d)](https://github.com/fabwaseem/firevoice/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-1f2430?style=flat-square)
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/q3k4YST8Nx)
 
 [**Download**](https://github.com/fabwaseem/firevoice/releases/latest) ·
 [Website](https://firevoice.fabwaseem.com) ·
-[**Join the Discord**](https://discord.gg/MXDsvSbWv) ·
+[**Join the Discord**](https://discord.gg/q3k4YST8Nx) ·
 [Report a bug](https://github.com/fabwaseem/firevoice/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/fabwaseem/firevoice/issues/new?template=feature_request.yml)
 
