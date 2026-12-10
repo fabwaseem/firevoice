@@ -114,6 +114,7 @@ function addAppImageUpdateInfo(file) {
   const tree = join(dir, "squashfs-root");
   rmSync(tree, { recursive: true, force: true });
   run(file, ["--appimage-extract"], { cwd: dir, env: plain, stdio: ["ignore", "ignore", "inherit"] });
+  run("chmod", ["-R", "a+rX", tree]); // the extracted folders are private (0700); appimagetool refuses them
   for (const f of [file, `${file}.sig`, `${file}.zsync`]) rmSync(f, { force: true });
   run(tool, ["--updateinformation", APPIMAGE_UPDATE, tree, basename(file)], { cwd: dir, env: { ...process.env, ARCH: "x86_64", APPIMAGE_EXTRACT_AND_RUN: "1" } });
   rmSync(tree, { recursive: true, force: true });
