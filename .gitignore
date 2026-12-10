@@ -13,3 +13,6 @@ src-tauri/resources/backend/*
 # built releases (scripts/ci-release.mjs)
 release/
 release-out/
+
+# downloaded by scripts/ci-release.mjs (appimagetool)
+/release-tools/

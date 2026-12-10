@@ -20,9 +20,9 @@
 // to this repo's contents (publish; the workflow's own token), RELEASE_NOTES (the workflow input, may be empty).
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { compare, currentVersion, isPlain, nextVersion, root, setVersion, VERSION_FILES } from "./version.mjs";
 
 const RELEASES_REPO = "fabwaseem/firevoice";
@@ -94,6 +94,36 @@ function plan() {
 const PLATFORM = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform];
 const BUNDLES = { windows: "nsis,msi", macos: "app,dmg", linux: "appimage,deb,rpm" };
 
+// AppImage update information (AppImageUpdate and similar tools): look for the newest release's .zsync file
+const APPIMAGE_UPDATE = `gh-releases-zsync|${RELEASES_REPO.replace("/", "|")}|latest|FireVoice_*_amd64.AppImage.zsync`;
+const APPIMAGETOOL = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
+
+/** Repacks Tauri's AppImage with update information and writes the .zsync next to it, then signs it again for the
+ * app's own updater (the old signature was for the file before repacking). */
+function addAppImageUpdateInfo(file) {
+  const dir = dirname(file);
+  const tool = join(root, "release-tools", "appimagetool");
+  if (!existsSync(tool)) {
+    mkdirSync(dirname(tool), { recursive: true });
+    run("curl", ["-fsSL", "--retry", "3", "-o", tool, APPIMAGETOOL]);
+  }
+  chmodSync(tool, 0o755);
+  chmodSync(file, 0o755);
+  const plain = { ...process.env };
+  delete plain.APPIMAGE_EXTRACT_AND_RUN; // the AppImage's own options (--appimage-*) are what we call here
+  const tree = join(dir, "squashfs-root");
+  rmSync(tree, { recursive: true, force: true });
+  run(file, ["--appimage-extract"], { cwd: dir, env: plain, stdio: ["ignore", "ignore", "inherit"] });
+  for (const f of [file, `${file}.sig`, `${file}.zsync`]) rmSync(f, { force: true });
+  run(tool, ["--updateinformation", APPIMAGE_UPDATE, tree, basename(file)], { cwd: dir, env: { ...process.env, ARCH: "x86_64", APPIMAGE_EXTRACT_AND_RUN: "1" } });
+  rmSync(tree, { recursive: true, force: true });
+  if (!existsSync(`${file}.zsync`)) fail(`appimagetool wrote no ${basename(file)}.zsync`);
+  const embedded = spawnSync(file, ["--appimage-updateinformation"], { env: plain, encoding: "utf8" }).stdout?.trim();
+  if (embedded !== APPIMAGE_UPDATE) fail(`the AppImage reports update information "${embedded}"`);
+  run("pnpm", ["tauri", "signer", "sign", file]);
+  info(`AppImage update information: ${APPIMAGE_UPDATE}`);
+}
+
 /** The one file in dir ending in ext (and not .sig). */
 function one(dir, ext) {
   const found = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)) : [];
@@ -150,7 +180,10 @@ function build() {
     platforms = updater(one(join(bundle, "macos"), ".app.tar.gz"), `FireVoice_${version}_${arch}.app.tar.gz`, [`darwin-${arch}`, `darwin-${arch}-app`]);
     copy(one(join(bundle, "dmg"), ".dmg"));
   } else {
-    platforms = updater(one(join(bundle, "appimage"), ".AppImage"), undefined, ["linux-x86_64", "linux-x86_64-appimage"]);
+    const appimage = one(join(bundle, "appimage"), ".AppImage");
+    addAppImageUpdateInfo(appimage);
+    platforms = updater(appimage, undefined, ["linux-x86_64", "linux-x86_64-appimage"]);
+    copy(`${appimage}.zsync`);
     copy(one(join(bundle, "deb"), ".deb"));
     copy(one(join(bundle, "rpm"), ".rpm"));
   }
