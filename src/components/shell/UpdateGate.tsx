@@ -242,7 +242,7 @@ function UpdateCard() {
               <p className="mb-3 text-[12.5px] leading-relaxed text-muted">
                 Installing takes a few seconds. Finish any render in progress first; your voices, history and settings stay as they are.
               </p>
-              {installError && <p className="mb-3 text-[12.5px] text-bad">{installError}</p>}
+              {installError && <p role="alert" className="mb-3 text-[12.5px] text-bad">{installError}</p>}
               <div className="flex gap-2">
                 <Button size="sm" variant="primary" leading={<RotateCw className="size-3.5" />} onClick={() => void useUpdates.getState().install()}>
                   Restart and install
@@ -262,7 +262,7 @@ function UpdateCard() {
 
           {state === "failed" && (
             <>
-              <p className="mb-3 text-[12.5px] text-bad">{status?.error || "The update did not download."}</p>
+              <p role="alert" className="mb-3 text-[12.5px] text-bad">{status?.error || "The update did not download."}</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" leading={<RefreshCw className="size-3.5" />} onClick={() => void useUpdates.getState().download()}>
                   Try again

@@ -123,6 +123,7 @@ def test_tts_formats_and_json(c):
     a = c.get(j["audio_url"])
     assert a.status_code == 200 and a.headers["content-type"].startswith("audio/wav")
     assert abs(sf.info(io.BytesIO(a.content)).duration - j["duration"]) < 0.05
+    assert c.get(j["audio_url"]).status_code == 404     # handed out once: the memory is freed as it is fetched
     assert c.get("/api/v1/results/not-a-result").status_code == 404
 
 

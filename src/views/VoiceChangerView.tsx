@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Mic, Mic2, Square, Upload, Wand2 } from "@/components/icons";
@@ -120,9 +121,9 @@ export function VoiceChangerView() {
         <Card className="p-4">
           <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Wand2 className="size-4 shrink-0 text-faint" />New voice</h3>
           <Label icon={<Mic2 />}>Voice</Label>
-          <NativeSelect value={voice} onChange={(e) => setVoice(e.target.value)}>
+          <NativeSelect aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
             <option value="default">Default voice</option>
-            {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? `, ${v.tagline}` : ""}</option>)}
+            <VoiceOptions voices={voices} tagline />
           </NativeSelect>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>

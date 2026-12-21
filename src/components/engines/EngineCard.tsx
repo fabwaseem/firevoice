@@ -87,13 +87,16 @@ export function EngineCard({ engine }: { engine: Engine }) {
             {use.label}
           </Button>
           {engine.loaded ? (
-            <Tooltip content={busy ? "Busy with requests; wait for them to finish" : "Free up its memory"}>
+            <><Tooltip content={busy ? "Busy with requests; wait for them to finish" : "Free up its memory"}>
               <span>
                 <Button size="sm" variant="ghost" leading={<PowerOff className="size-4" />} disabled={busy} loading={unload.isPending && unload.variables === engine.name} onClick={() => unload.mutate(engine.name)}>
                   Unload
                 </Button>
               </span>
             </Tooltip>
+              {/* the reason a disabled button gives only on hover, shown for everyone */}
+              {busy && <span className="text-[12px] text-muted">In use</span>}
+            </>
           ) : (
             <Tooltip content="Load it now, so the first render starts at once">
               <span>

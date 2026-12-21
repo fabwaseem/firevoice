@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -144,13 +145,13 @@ function NewProjectDialog({ open, onOpenChange, onCreated }: { open: boolean; on
             placeholder={"# Chapter One\nThe keeper climbed the stairs every evening at dusk.\n\nHe counted each step out loud..."} /></div>
         <div className="grid gap-3 md:grid-cols-2">
           <div><Label icon={<Mic2 />}>Voice</Label>
-            <NativeSelect value={voice} onChange={(e) => setVoice(e.target.value)}>
+            <NativeSelect aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
               <option value="default">Default voice</option>
-              {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? `, ${v.tagline}` : ""}</option>)}
+              <VoiceOptions voices={voices} tagline />
             </NativeSelect></div>
           {acts && (
             <div><Label icon={<Palette />}>Style</Label>
-              <NativeSelect value={style} onChange={(e) => setStyle(e.target.value)}>
+              <NativeSelect aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)}>
                 {(styles.data ?? []).map((s) => <option key={s.name} value={s.name}>{s.title || s.name}</option>)}
               </NativeSelect></div>
           )}

@@ -551,7 +551,11 @@ function ActivityChart({ s }: { s: Stats }) {
         <p className="py-16 text-center text-[13px] text-muted">Nothing made in this range yet. Your work shows up here day by day.</p>
       ) : (
         <div className="relative">
-          <div className="relative ml-12 h-56" onMouseLeave={() => setHover(null)}>
+          {/* the bars are drawn for the eye; a screen reader hears the gist */}
+          <p className="sr-only">
+            {`${dur(totals.reduce((a, b) => a + b, 0))} of audio over ${s.daily.length} days. Busiest day: ${day(s.daily[totals.indexOf(max)].date)}, ${dur(max)}.`}
+          </p>
+          <div className="relative ml-12 h-56" onMouseLeave={() => setHover(null)} aria-hidden>
             {/* recessive grid with labels */}
             {ticks.map((v) => (
               <div key={v} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-line" style={{ bottom: `${(v / top) * 100}%` }}>
@@ -564,7 +568,6 @@ function ActivityChart({ s }: { s: Stats }) {
                   key={d.date}
                   className="group relative flex h-full flex-1 cursor-default flex-col justify-end"
                   onMouseEnter={() => setHover(i)}
-                  aria-label={`${day(d.date)}: ${dur(totals[i])}`}
                 >
                   <div className={cn("flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px] transition-opacity", hover !== null && hover !== i && "opacity-45")} style={{ height: `${(totals[i] / top) * 100}%` }}>
                     {groups.map((g) =>

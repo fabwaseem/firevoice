@@ -16,7 +16,7 @@ import { useDictation, useDictationLive, type DictationConfig } from "@/stores/d
 import { useResumeSetup } from "@/stores/firstrun";
 import { useSettings } from "@/stores/settings";
 import { useStudio } from "@/stores/studio";
-import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea, LogText } from "@/components/ui";
+import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea, LogText, radioKeys } from "@/components/ui";
 import { Logo } from "@/components/shell/Logo";
 import { cn } from "@/lib/utils";
 import { FEATURES, OnboardingFrame, StepHeader, Waveform, type StepInfo } from "./OnboardingLayout";
@@ -443,7 +443,7 @@ function FirstWords({ engine, onNext, onBack }: { engine: string | null; onNext:
       </StepHeader>
 
       {featured.length > 0 && (
-        <div role="radiogroup" aria-label="Voice" className="mb-4 flex flex-wrap justify-center gap-2">
+        <div role="radiogroup" onKeyDown={radioKeys} aria-label="Voice" className="mb-4 flex flex-wrap justify-center gap-2">
           {[{ voice_id: "default", name: "Default", avatar: null as number | null, tagline: "" }, ...featured].map((v) => {
             const on = voice === v.voice_id;
             const img = api.voiceAvatarUrl(v);

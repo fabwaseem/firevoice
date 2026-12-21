@@ -255,7 +255,7 @@ export function DictionaryView() {
       <Card className="mb-4 p-4">
         <Label icon={<Play />}>Try it</Label>
         <div className="flex gap-2">
-          <Input
+          <Input aria-label="Try it: text to hear"
             value={test}
             placeholder="Type a sentence to see what the voices will read"
             onChange={(e) => setTest(e.target.value)}

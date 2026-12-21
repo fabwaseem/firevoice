@@ -197,9 +197,16 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {c.takes.map((t) => (
-          <Tooltip key={t.n} content={`Take ${t.n}: score ${t.score}, ${t.duration}s, seed ${t.seed}${t.n === c.chosen ? " (in use)" : " (double-click to use)"}`}>
+          <Tooltip key={t.n} content={`Take ${t.n}: score ${t.score}, ${t.duration}s, seed ${t.seed}${t.n === c.chosen ? " (in use)" : " (double-click or Shift+Enter to use)"}`}>
             <button type="button" onClick={() => onPlay(c.index, t.n)} onDoubleClick={() => onChoose(t.n)} disabled={!!busy}
-              aria-label={`Play take ${t.n}`} aria-pressed={t.n === c.chosen}
+              // choosing a take was double-click only: Shift+Enter does it from the keyboard
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.shiftKey) {
+                  e.preventDefault();
+                  onChoose(t.n);
+                }
+              }}
+              aria-label={`Play take ${t.n}${t.n === c.chosen ? ", in use" : ". Shift+Enter to use it"}`} aria-pressed={t.n === c.chosen}
               className={cn("h-7 min-w-7 rounded-md border border-line bg-surface-3 px-1.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-fire hover:text-ink",
                 t.n === c.chosen && "border-fire bg-fire-soft text-fire", playing === `${c.index}.${t.n}` && "fire-gradient text-white")}>
               {t.n}
@@ -234,14 +241,16 @@ function QAText({ c, take }: { c: RenderChunk; take?: RenderTake }) {
         <span key={i}>
           {i > 0 && " "}
           {w.status === "ok" ? w.text : (
+            // missed and changed words differ in line style as well as colour, and say what was heard to screen readers
             <span title={w.status === "changed" ? `heard: ${w.heard}` : "not heard"}
-              className={cn("cursor-help text-ink underline decoration-wavy underline-offset-4", w.status === "missed" ? "decoration-bad" : "decoration-warn")}>
+              className={cn("cursor-help text-ink underline underline-offset-4", w.status === "missed" ? "decoration-bad decoration-dashed decoration-2" : "decoration-warn decoration-wavy")}>
               {w.text}
+              <span className="sr-only">{w.status === "changed" ? ` (heard as ${w.heard})` : " (not heard)"}</span>
             </span>
           )}
         </span>
       ))}
-      {take.qa.extra.length > 0 && <span className="ml-1 text-[12.5px] text-warn" title="heard but not in the script">+ {take.qa.extra.join(" ")}</span>}
+      {take.qa.extra.length > 0 && <span className="ml-1 text-[12.5px] text-warn" title="heard but not in the script"><span className="sr-only">Also heard, not in the script: </span>+ {take.qa.extra.join(" ")}</span>}
     </>
   );
 }

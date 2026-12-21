@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errMessage, useEngines } from "@/lib/api/hooks";
 import { saveBlob } from "@/lib/audio";
-import { AudioPlayer, Button } from "@/components/ui";
+import { AudioPlayer, Button, radioKeys } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { useReleaseOnReplace, useSessionState } from "@/stores/session";
 import { DropZone, ResultEmpty, ResultHeader, Step, ToolWorkspace, Working } from "./ToolLayout";
@@ -72,7 +72,7 @@ export function SeparateTool() {
             <DropZone file={file} onFile={choose} sample="speech-with-music.mp3" disabled={busy} />
           </Step>
           <Step n={2} title="Take the voice away from">
-            <div role="radiogroup" aria-label="What to remove" className="grid gap-2 sm:grid-cols-3">
+            <div role="radiogroup" onKeyDown={radioKeys} aria-label="What to remove" className="grid gap-2 sm:grid-cols-3">
               {MODES.map((o) => {
                 const on = o.value === mode;
                 return (

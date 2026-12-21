@@ -153,7 +153,7 @@ export function ApiSection() {
         <pre
           tabIndex={0}
           aria-label={tab === "agent" ? "Agent instructions" : "Example request"}
-          className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-2 p-3 font-mono text-[12px] leading-[1.55] text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-fire/50"
+          className="mt-2 max-h-[300px] overflow-auto whitespace-pre rounded-md border border-line bg-surface-2 p-3 font-mono text-[12px] leading-[1.55] text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-fire/50"
         >
           {text}
         </pre>

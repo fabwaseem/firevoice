@@ -241,6 +241,40 @@ fn show_spotlight(app: &AppHandle, m: &tauri::Monitor, cx: i32, cy: i32) {
     let _ = s.show();
 }
 
+/// The guide window (a full web page, ~30-80 MB) is only needed until the first dictation, but tauri.conf.json makes it
+/// at every launch. Once the guide is done it is closed; if it is wanted again (the guide shown once more), it is made
+/// again from the same configuration. Made off the command's thread: building a window inside a synchronous command
+/// can deadlock on Windows.
+fn sync_guide_window(app: &AppHandle, wanted: bool) {
+    let have = app.get_webview_window("spotlight");
+    if !wanted {
+        if have.is_some() {
+            // after the guide's own fade-out (the first dictation ends just before the guide is marked done)
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+                let st = app.state::<Dictation>();
+                let idle = lock(&st.session).is_none() && !lock(&st.config).spotlight;
+                if let (true, Some(w)) = (idle, app.get_webview_window("spotlight")) {
+                    let _ = w.destroy();
+                }
+            });
+        }
+        return;
+    }
+    if have.is_some() {
+        return;
+    }
+    let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "spotlight").cloned() else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tauri::WebviewWindowBuilder::from_config(&app, &cfg).and_then(|b| b.build()) {
+            Ok(_) => {}
+            Err(e) => log::warn!("dictation: could not make the guide window again: {e}"),
+        }
+    });
+}
+
 /// Take the guide away once its fade-out has played (the page fades itself when listening ends).
 fn hide_spotlight_later(app: &AppHandle, after: Duration) {
     let app = app.clone();
@@ -374,15 +408,23 @@ fn input_device(name: &str) -> Result<cpal::Device, String> {
         }
         log::warn!("dictation: microphone {name:?} is not there, using the default one");
     }
-    host.default_input_device().ok_or_else(|| "No microphone was found. Plug one in, or check Windows sound settings.".to_string())
+    host.default_input_device().ok_or_else(|| {
+        if cfg!(target_os = "macos") {
+            "No microphone was found. Plug one in, or choose one in System Settings > Sound > Input.".to_string()
+        } else if cfg!(windows) {
+            "No microphone was found. Plug one in, or check Windows sound settings.".to_string()
+        } else {
+            "No microphone was found. Plug one in, or check your sound settings.".to_string()
+        }
+    })
 }
 
-/// Read the microphone until `stop`: 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
-/// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
 /// Whether the microphone delivered any sound since it was opened. A working microphone never gives exact silence
 /// (there is always some noise); macOS gives exactly that, and no error, when FireVoice is not allowed to use it.
 static MIC_HEARD: AtomicBool = AtomicBool::new(false);
 
+/// Read the microphone until `stop`: 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
+/// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
 fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedSender<Vec<u8>>, level: Arc<AtomicU32>) -> Result<u32, String> {
     MIC_HEARD.store(false, Ordering::Relaxed);
     let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
@@ -940,6 +982,18 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
         let result = run(&app, &cfg, target, command, stop, cancel, handoff).await;
         let ms = began.elapsed().as_millis() as u64;
         let app_name = program.chars().take(80).collect::<String>();
+        // macOS: pure silence for over a second means the microphone is not allowed, not that nobody spoke. It ends as
+        // an error (shown like any other, for a few seconds), and the Microphone settings open.
+        #[cfg(target_os = "macos")]
+        let result = match result {
+            Ok(None) if ms > 1200 && !MIC_HEARD.load(Ordering::Relaxed) => {
+                let _ = std::process::Command::new("open")
+                    .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+                    .spawn();
+                Err("FireVoice cannot hear the microphone. Allow it in System Settings > Privacy & Security > Microphone, then try again.".to_string())
+            }
+            other => other,
+        };
         match &result {
             Ok(Some(r)) => crate::cloud::track(
                 &app,
@@ -957,19 +1011,6 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
             ),
             Ok(None) => {
                 crate::cloud::track(&app, "dictation.empty", serde_json::json!({ "wake": by_wake, "app": app_name, "ms": ms }));
-                // macOS: pure silence for over a second means the microphone is not allowed, not that nobody spoke
-                #[cfg(target_os = "macos")]
-                if ms > 1200 && !MIC_HEARD.load(Ordering::Relaxed) {
-                    show_overlay(&app, false);
-                    emit_state(
-                        &app,
-                        Phase::Error,
-                        Some("FireVoice cannot hear the microphone. Allow it in System Settings > Privacy & Security > Microphone, then try again.".into()),
-                    );
-                    let _ = std::process::Command::new("open")
-                        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
-                        .spawn();
-                }
             }
             Err(e) => crate::cloud::track(&app, "dictation.error", serde_json::json!({ "error": e.chars().take(200).collect::<String>(), "app": app_name })),
         }
@@ -1276,6 +1317,7 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
         (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server, &old.token)
             != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server, &config.token)
     };
+    sync_guide_window(&app, config.spotlight);
     *lock(&st.config) = config;
     if restart_wake {
         stop_wake(&app);

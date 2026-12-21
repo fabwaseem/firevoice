@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type Tone = "neutral" | "fire" | "ok" | "warn" | "bad" | "info";
@@ -11,6 +11,22 @@ const tones: Record<Tone, string> = {
   bad: "bg-bad-soft text-bad",
   info: "bg-info-soft text-info",
 };
+
+/** Arrow keys, Home and End move between the options of a radio group and pick the one they land on, as radio groups
+ * do everywhere else. Put it on the element with role="radiogroup". */
+export function radioKeys(e: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step === undefined && e.key !== "Home" && e.key !== "End") return;
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')).filter(
+    (r) => !r.hasAttribute("disabled") && r.getAttribute("aria-disabled") !== "true",
+  );
+  if (!radios.length) return;
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  const next = e.key === "Home" ? 0 : e.key === "End" ? radios.length - 1 : (Math.max(at, 0) + (step ?? 0) + radios.length) % radios.length;
+  e.preventDefault();
+  radios[next].focus();
+  radios[next].click();
+}
 
 export function Badge({ tone = "neutral", className, dot, children, ...rest }: HTMLAttributes<HTMLSpanElement> & { tone?: Tone; dot?: boolean }) {
   return (
@@ -63,7 +79,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-md bg-surface-3 p-0.5", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} onKeyDown={radioKeys} className={cn("inline-flex items-center gap-0.5 rounded-md bg-surface-3 p-0.5", className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (

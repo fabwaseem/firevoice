@@ -297,6 +297,14 @@ class JobManager:
         from .service import FireVoiceError
         with self.lock:
             j = self.jobs.get(job_id)
+        if j is None and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", job_id or ""):
+            # an older job than the ones read at start: its record is still on disk
+            f = self.root / job_id / "job.json"
+            old = self._read(f) if f.is_file() else None
+            if old is not None and old.status in TERMINAL:
+                with self.lock:
+                    j = self.jobs.setdefault(old.id, old)
+                    self.cancels.setdefault(old.id, threading.Event())
         if j is None:
             raise FireVoiceError("not_found", f"unknown job {job_id!r}")
         return j
@@ -314,15 +322,31 @@ class JobManager:
         tmp.write_text(json.dumps(j.view(), indent=1, ensure_ascii=False, default=str), encoding="utf-8")
         tmp.replace(d / "job.json")
 
+    # Every job ever run keeps its folder, and each one's record was read at every start: months of use made the start
+    # slower and slower (seconds on a hard disk). The most recent ones are read; an older one is read when asked for.
+    KEEP_LOADED = 1000
+
+    @staticmethod
+    def _read(f: Path) -> Optional["Job"]:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d.pop("elapsed", None)
+            return Job(**d)
+        except Exception as e:
+            import logging
+            logging.getLogger("firevoice").warning("skipped unreadable job record %s: %s", f, e)
+            return None
+
     def _load_history(self) -> None:
-        for f in sorted(self.root.glob("*/job.json")):
+        def stamp(f: Path) -> float:
             try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-                d.pop("elapsed", None)
-                j = Job(**d)
-            except Exception as e:
-                import logging
-                logging.getLogger("firevoice").warning("skipped unreadable job record %s: %s", f, e)
+                return f.stat().st_mtime
+            except OSError:
+                return 0.0
+        records = sorted(self.root.glob("*/job.json"), key=stamp)[-self.KEEP_LOADED:]
+        for f in records:
+            j = self._read(f)
+            if j is None:
                 continue
             if j.status not in TERMINAL and _pid_alive(j.owner):
                 continue                    # another running server (sharing this data folder) owns it

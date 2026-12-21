@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Timer, Users } from "@/components/icons";
@@ -147,7 +148,7 @@ export function DialogueView() {
                     <ArtTile seed={c.voice ?? n} image={api.voiceAvatarUrl(v)} className="size-9 shrink-0 text-[11px] font-bold">{v?.avatar ? null : n.slice(0, 2).toUpperCase()}</ArtTile>
                     <span className="w-24 shrink-0 truncate text-[13.5px] font-semibold text-ink">{n}</span>
                     <NativeSelect aria-label={`Voice for ${n}`} value={c.voice ?? ""} onChange={(e) => setCast({ ...cast, [n]: { ...c, voice: e.target.value } })}>
-                      {(voices.data ?? []).map((x) => <option key={x.voice_id} value={x.voice_id}>{x.name || x.voice_id}</option>)}
+                      <VoiceOptions voices={voices} />
                     </NativeSelect>
 {styled && (
                     <NativeSelect aria-label={`Style for ${n}`} className="w-36 shrink-0" value={c.style ?? ""} onChange={(e) => setCast({ ...cast, [n]: { ...c, style: e.target.value || undefined } })}>
@@ -168,7 +169,7 @@ export function DialogueView() {
           )}
           <div className="mt-4">
             <Label hint={`${gap} ms`} icon={<Timer />}>Pause between speakers</Label>
-            <Slider value={gap} min={0} max={1500} step={50} onChange={setGap} />
+            <Slider value={gap} min={0} max={1500} step={50} onChange={setGap} ariaLabel="Pause between speakers" />
           </div>
           <Button className="mt-3" variant="primary" leading={<Play className="size-4" />} onClick={render} disabled={!speakers.length || !!busy} loading={busy === "render"}>
             Render dialogue

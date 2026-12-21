@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Bug, Heart, Lightbulb, MessageCircle } from "@/components/icons";
-import { Button, Dialog, Input, Label, Textarea } from "@/components/ui";
+import { Button, Dialog, Input, Label, Textarea, radioKeys } from "@/components/ui";
 import { cloud, useCloud } from "@/lib/cloud";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +54,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       }
     >
       <div className="space-y-4">
-        <div role="radiogroup" aria-label="What is it about?" className="grid grid-cols-2 gap-2">
+        <div role="radiogroup" onKeyDown={radioKeys} aria-label="What is it about?" className="grid grid-cols-2 gap-2">
           {KINDS.map((k) => (
             <button
               key={k.value}

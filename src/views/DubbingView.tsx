@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { Download, FileAudio, Globe, Languages, Mic2, Music, Upload, X } from "@/components/icons";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -122,9 +123,7 @@ export function DubbingView() {
               <Label htmlFor="db-voice" icon={<Mic2 />}>Voice</Label>
               <NativeSelect id="db-voice" value={voice} onChange={(e) => setVoice(e.target.value)} disabled={keep}>
                 <option value="">Default voice</option>
-                {(voices.data ?? []).map((v) => (
-                  <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}</option>
-                ))}
+                <VoiceOptions voices={voices} />
               </NativeSelect>
             </div>
             <Switch checked={keep} onChange={setKeep} label="Keep the original voices" description="Clones each speaker for the dub; the clones are deleted afterwards" />

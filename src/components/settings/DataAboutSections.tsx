@@ -121,8 +121,11 @@ export function AboutSection() {
     };
   }, []);
   return (
+    // named like every other section, so the settings list puts the name on the left and this row on the right
+    // (without a name, the row itself was squeezed into the name column and stacked up)
     <Card>
-      <CardBody className="flex items-center gap-4 pt-5">
+      <CardHeader title="About" description="The version you have, and the engine's log for when something goes wrong." />
+      <CardBody className="flex flex-wrap items-center gap-4">
         <Logo size={44} />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold tracking-[-0.01em] text-ink">FireVoice {version}</p>

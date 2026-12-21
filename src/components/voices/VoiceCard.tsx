@@ -84,6 +84,7 @@ export function VoiceCard({ voice, onOpen, index = 0 }: { voice: Voice; onOpen: 
           <Tooltip content="Default voice">
             <span className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full bg-white/90 text-fire shadow-sm">
               <Star className="size-3.5 fill-current" />
+              <span className="sr-only">Default voice</span>
             </span>
           </Tooltip>
         )}

@@ -26,7 +26,7 @@ import {
   Zap,
 } from "@/components/icons";
 import type { Style } from "@/lib/api/types";
-import { Input } from "@/components/ui";
+import { Input, radioKeys } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string }>;
@@ -124,7 +124,7 @@ export function StylePicker({ styles, value, onChange, disabled, className }: { 
           <div className="border-b border-line p-3">
             <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search styles: calm, story, news…" leading={<Search className="size-4" />} aria-label="Search styles" />
           </div>
-          <div role="radiogroup" aria-label="Delivery style" className="grid flex-1 grid-cols-1 gap-1.5 overflow-y-auto p-2 sm:grid-cols-2">
+          <div role="radiogroup" onKeyDown={radioKeys} aria-label="Delivery style" className="grid flex-1 grid-cols-1 gap-1.5 overflow-y-auto p-2 sm:grid-cols-2">
             {list.map((s) => {
               const on = s.name === value;
               return (

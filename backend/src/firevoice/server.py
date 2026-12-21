@@ -475,8 +475,10 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
 
     # ------------------------------------------------------------------ system
+    # async: answered on the event loop at once, never queued behind renders in the thread pool (a busy engine must not
+    # look like a stopped one to the app)
     @app.get("/health", tags=["system"])
-    def health():
+    async def health():
         from . import API_VERSION, MIN_CLIENT_API
         return {"ok": True, "version": __version__, "api_version": API_VERSION, "min_client_api": MIN_CLIENT_API, "auth": bool(token)}
 
@@ -801,14 +803,16 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         rid = secrets.token_urlsafe(12)
         with results_lock:
             results[rid] = (data, A.media_type(fmt))
-            while len(results) > 6:          # the last few only: they are fetched right after the render
+            # the last few only, and at most ~400 MB of them: they are fetched right after the render (the render is
+            # also in History), so nothing worth keeping is lost and a long render is not held in memory for long
+            while len(results) > 6 or (len(results) > 1 and sum(len(d) for d, _ in results.values()) > 400_000_000):
                 results.popitem(last=False)
         return f"/api/v1/results/{rid}"
 
     @app.get("/api/v1/results/{rid}", dependencies=deps, tags=["tts"])
     def result_audio(rid: str):
         with results_lock:
-            hit = results.get(rid)
+            hit = results.pop(rid, None)       # fetched once: the memory goes back at once
         if hit is None:
             raise FireVoiceError("not_found", "This result is no longer kept: render it again, or open it from History.")
         return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "no-store"})

@@ -239,7 +239,7 @@ function RenderStatus({ phase, startedAt, words, rtf, error, engineLoaded }: {
     const frac = estimate ? Math.min(0.95, elapsed / estimate) : null;
     const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
     return (
-      <div className="flex min-w-0 items-center gap-3 text-[13px] text-muted">
+      <div role="status" className="flex min-w-0 items-center gap-3 text-[13px] text-muted">
         {frac != null ? (
           <ProgressBar value={frac} className="max-w-48" />
         ) : (

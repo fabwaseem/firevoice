@@ -8,9 +8,11 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from typing import Optional
 
 _TORCH_GPU: dict = {}
+_PROBE_LOCK = threading.Lock()     # the first requests arrive together: one probe, the rest wait for it
 
 
 def torch_gpu() -> dict:
@@ -34,6 +36,11 @@ def torch_gpu() -> dict:
         return {}
     if not sys.platform.startswith("linux"):
         return {}
+    with _PROBE_LOCK:
+        return _probe_once()
+
+
+def _probe_once() -> dict:
     if "probe" not in _TORCH_GPU:
         probe = ("import json, torch\n"
                  "ok = torch.cuda.is_available()\n"
@@ -60,7 +67,27 @@ def free_vram_gb(index: int = 0) -> Optional[float]:
                 return float(out.stdout.strip().splitlines()[0]) / 1024.0
         except Exception:
             pass
-    return torch_gpu().get("vram_free_gb") if "torch" in sys.modules else None
+    if "torch" in sys.modules:
+        return torch_gpu().get("vram_free_gb")
+    return _rocm_free_gb()
+
+
+def _rocm_free_gb() -> Optional[float]:
+    """Free memory on an AMD card (Linux, ROCm), from rocm-smi: the server never loads torch itself, so without this a
+    full AMD card was never made room on before loading the next engine."""
+    if not sys.platform.startswith("linux") or not torch_gpu().get("hip"):
+        return None
+    smi = shutil.which("rocm-smi")
+    if not smi:
+        return None
+    try:
+        out = subprocess.run([smi, "--showmeminfo", "vram", "--json"], capture_output=True, text=True, timeout=5)
+        card = next(iter(json.loads(out.stdout).values()))
+        total = next(float(v) for k, v in card.items() if "total memory" in k.lower() and "used" not in k.lower())
+        used = next(float(v) for k, v in card.items() if "used" in k.lower())
+        return round((total - used) / 1e9, 2)
+    except Exception:
+        return None
 
 
 _GPU_CACHE: dict = {}

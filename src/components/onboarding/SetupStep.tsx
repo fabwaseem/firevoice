@@ -75,7 +75,7 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
           <span className="font-medium text-ink tabular">{fr.done ? "Done" : `${Math.round(fr.progress * 100)}%`}</span>
           {!fr.done && fr.etaSeconds != null && <span className="text-faint tabular">{eta(fr.etaSeconds)}</span>}
         </div>
-        <ProgressBar value={fr.done ? 1 : fr.progress} tone={fr.failed ? "info" : "fire"} />
+        <ProgressBar value={fr.done ? 1 : fr.progress} tone={fr.failed ? "info" : "fire"} label="Setting up FireVoice" />
         <ul className="mt-5 space-y-3.5">
           {fr.phases.map((p) => (
             <Row key={p.id} p={p} />
