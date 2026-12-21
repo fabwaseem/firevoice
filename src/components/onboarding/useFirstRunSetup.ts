@@ -197,7 +197,8 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
       label: "Getting it ready",
       detail: loadState === "done" ? "Ready to speak" : loadState === "loading" ? `Loading ${engine?.title ?? "the engine"} into memory and getting the speech checker ready. The first time takes a few minutes.` : "Loads your engine so the first render starts at once",
       state: loadError ? "failed" : loadState === "done" ? "done" : loadState === "loading" ? "active" : "waiting",
-      frac: loadState === "done" ? 1 : loadState === "loading" ? 0.5 : 0,
+      // loading reports no progress of its own: the row shows a spinner, not a made-up percentage
+      frac: loadState === "done" ? 1 : 0,
       error: loadError ?? undefined,
     },
   ];
@@ -216,7 +217,11 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
     return () => clearInterval(t);
   }, [enabled, done]);
   const elapsed = t0.current ? (now - t0.current) / 1000 : 0;
-  const etaSeconds = !done && !failed && progress > 0.05 && elapsed > 12 ? (elapsed * (1 - progress)) / progress : null;
+  // only while something that measures its progress is running: when loading the engine is all that is left (a
+  // computer where everything was already installed), the overall figure says nothing about how long that takes
+  const active = phases.filter((p) => p.state === "active");
+  const measured = active.length > 0 && active.some((p) => p.id !== "load");
+  const etaSeconds = !done && !failed && measured && progress > 0.05 && elapsed > 12 ? (elapsed * (1 - progress)) / progress : null;
 
   const retry = useCallback(() => {
     const id = failed?.id;

@@ -181,23 +181,12 @@ fn recipe(app: &AppHandle) -> Option<Recipe> {
     Some(r)
 }
 
-/// Whether this computer has an NVIDIA graphics card with its driver (what the CUDA build of torch needs). Any other
-/// computer (an AMD or Intel card, or none) gets the CPU build, which is a few hundred MB instead of several GB.
-/// FIREVOICE_ACCELERATOR=cpu|cuda overrides the check (for testing).
+/// Whether this computer has an NVIDIA graphics card whose driver answers (what the CUDA build of torch needs). Any
+/// other computer (an AMD or Intel card, or none) gets the CPU build, which is a few hundred MB instead of several GB.
+/// Read once per run from the shared hardware report (`firevoice-core`), which also applies FIREVOICE_ACCELERATOR=cpu|cuda.
 fn has_nvidia() -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| {
-        match std::env::var("FIREVOICE_ACCELERATOR").ok().as_deref() {
-            Some("cpu") => return false,
-            Some("cuda") => return true,
-            _ => {}
-        }
-        let mut c = Command::new("nvidia-smi");
-        c.arg("-L").stdout(Stdio::piped()).stderr(Stdio::null());
-        #[cfg(windows)]
-        c.creation_flags(CREATE_NO_WINDOW);
-        c.output().map(|o| o.status.success() && !o.stdout.is_empty()).unwrap_or(false)
-    })
+    *FOUND.get_or_init(|| crate::system::report().acceleration.cuda.is_available())
 }
 
 /// The CPU index next to a CUDA one: https://download.pytorch.org/whl/cu128 -> https://download.pytorch.org/whl/cpu

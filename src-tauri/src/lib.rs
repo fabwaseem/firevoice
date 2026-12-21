@@ -3,6 +3,7 @@ mod backend;
 mod cloud;
 mod datafolders;
 mod dictation;
+mod system;
 mod updater;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -100,6 +101,7 @@ pub fn run() {
             backend::backend_setup,
             backend::backend_finish_setup,
             backend::backend_extras_status,
+            system::system_overview,
             updater::update_check,
             updater::update_install,
             updater::update_download,
@@ -135,6 +137,8 @@ pub fn run() {
         .setup(|app| {
             // where the user's data lives, for "delete all FireVoice data" in the uninstaller
             datafolders::record(app.handle());
+            // what this computer is, read once in the background: the setup and the settings ask for it
+            system::warm();
             if let Err(e) = tray(app.handle()) {
                 log::warn!("no tray icon: {e}");
             }
