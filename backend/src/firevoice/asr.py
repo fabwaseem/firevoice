@@ -46,6 +46,46 @@ class NullAligner:
         return [Word(w, i * step, (i + 1) * step) for i, w in enumerate(words)]
 
 
+# What Whisper writes when nobody is speaking: sound descriptions in brackets or between asterisks ("[Music]",
+# "(laughs)", "*sigh*"), music notes, and the subtitle credits it learned from film subtitles. Never dictation.
+_NOISE = re.compile(r"^\s*(?:[\[(*♪♫].*[\])*♪♫]|[♪♫\s]+)\s*$")
+_CREDITS = re.compile(r"(?i)\b(?:subtitles? (?:by|made by)|amara\.org|transcribed by|translated by|captions? by)\b")
+
+
+def heard(segment) -> bool:
+    """False for a segment that is not speech (see _NOISE)."""
+    t = str(getattr(segment, "text", "") or "")
+    return bool(t.strip()) and not _NOISE.match(t) and not _CREDITS.search(t)
+
+
+_GATE = None
+MIN_SPEECH_FOR_LANGUAGE = 0.6   # seconds of speech (silence cut out) before its language is worth asking
+
+
+def spoken(audio: np.ndarray, words: list[tuple[str, float, float]]) -> list[tuple[str, float, float]]:
+    """Only the words said where someone is speaking. Whisper given a quiet stretch writes something anyway: a
+    "Tschüss!" or "Thank you." for the moment after the wake phrase, a "power." or "4 8" after the last real word
+    of a dictation. Silero (the voice detector the speech model itself uses) marks where speech is; a word that
+    falls almost wholly outside it is one nobody said."""
+    global _GATE
+    if not words or not len(audio):
+        return words
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+    except ImportError:
+        return words
+    if _GATE is None:
+        _GATE = VadOptions(threshold=0.35, min_speech_duration_ms=120, min_silence_duration_ms=250, speech_pad_ms=80)
+    spans = [(t["start"] / 16000, t["end"] / 16000) for t in get_speech_timestamps(audio, _GATE)]
+    out = []
+    for w, a, b in words:
+        a2, b2 = (a, b) if b > a else (a - 0.05, a + 0.05)
+        inside = sum(max(0.0, min(b2, e) - max(a2, s)) for s, e in spans)
+        if inside >= 0.25 * (b2 - a2):
+            out.append((w, a, b))
+    return out
+
+
 def _cuda_dll_dir() -> None:
     if os.name != "nt":
         return
@@ -134,8 +174,8 @@ class FasterWhisperAligner:
             except TypeError:                    # an older faster-whisper without hotwords
                 kw.pop("hotwords", None)
                 segs, info = self.m.transcribe(audio, **args, **kw)
-            words = [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
-        return words, getattr(info, "language", language)
+            words = [(w.word.strip(), float(w.start), float(w.end)) for s in segs if heard(s) for w in (s.words or [])]
+        return spoken(audio, words), getattr(info, "language", language)
 
     def transcribe_scored(self, audio: np.ndarray, language: Optional[str] = None, prompt: Optional[str] = None,
                           hotwords: Optional[str] = None, beam: int = 5) -> tuple[list[tuple[str, float, float]], Optional[str], float]:
@@ -152,8 +192,8 @@ class FasterWhisperAligner:
                 kw.pop("hotwords", None)
                 segs, info = self.m.transcribe(audio, word_timestamps=True, language=language, beam_size=beam, temperature=0.0,
                                                condition_on_previous_text=False, vad_filter=True, **kw)
-            segs = list(segs)
-        words = [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+            segs = [s for s in segs if heard(s)]
+        words = spoken(audio, [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or [])])
         n = sum(max(1, len(s.tokens or [])) for s in segs)
         score = sum(float(s.avg_logprob) * max(1, len(s.tokens or [])) for s in segs) / n if n else -9.0
         return words, getattr(info, "language", language), score
@@ -173,9 +213,20 @@ class FasterWhisperAligner:
         Silence is cut out first, so a pause does not dilute the guess."""
         if self.model_name.endswith(".en"):
             return [("en", 1.0)]
+        # a breath, a click or the tail of the wake phrase is no evidence: with too little speech the detector picks
+        # a language at random (German for a sigh is a favourite), and a dictation settled on it is written in it
+        try:
+            from faster_whisper.vad import VadOptions, get_speech_timestamps
+            spans = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=60))
+        except Exception:  # noqa: BLE001
+            spans = None
+        if spans is not None:
+            if sum(t["end"] - t["start"] for t in spans) < int(MIN_SPEECH_FOR_LANGUAGE * 16000):
+                return []
+            audio = np.concatenate([audio[t["start"]:t["end"]] for t in spans])
         with self._sem:
             try:
-                _, _, probs = self.m.detect_language(audio=audio, vad_filter=True)
+                _, _, probs = self.m.detect_language(audio=audio, vad_filter=spans is None)
             except Exception:  # noqa: BLE001  (no speech left after the silence was cut, an older faster-whisper)
                 return []
         return sorted(((str(c), float(p)) for c, p in probs), key=lambda t: -t[1])

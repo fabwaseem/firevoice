@@ -1,4 +1,5 @@
 import { AudioLines, Ban, BookOpen, Download, HardDriveDownload, Languages, Layers, Library, MessagesSquare, Palette, Play, Sparkles, Trash2 } from "@/components/icons";
+import { jobStep } from "./jobStep";
 import type { Job } from "@/lib/api/types";
 import { errMessage } from "@/lib/api/hooks";
 import { toast } from "sonner";
@@ -90,7 +91,10 @@ export function JobRow({
           <div className="mt-2 flex items-center gap-3">
             <ProgressBar value={job.progress ?? 0} className="max-w-xs" />
             <span className="truncate text-[12px] text-muted">
-              {job.step != null && job.steps != null && <span className="tabular">{job.step}/{job.steps} </span>}
+              {(() => {
+                const st = jobStep(job.step, job.steps);
+                return st && <span className="tabular">Step {st.at} of {st.of}{job.message ? ": " : ""}</span>;
+              })()}
               {job.message}
             </span>
           </div>

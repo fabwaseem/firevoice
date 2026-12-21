@@ -219,3 +219,62 @@ def test_with_no_list_the_history_outweighs_a_weak_guess():
     strong = Langs(early=[("de", 0.97), ("ur", 0.02), ("en", 0.01)], late=[("de", 0.97), ("ur", 0.02), ("en", 0.01)])
     live2 = LiveTranscriber(ScriptLang("guten tag"), detect=strong, prior={"ur": 0.6, "en": 0.4})
     assert live2._which_language(np.zeros(SR * 3, dtype=np.float32))[0] == "de"   # a new language, clearly heard, still wins
+
+
+def test_switching_language_mid_dictation_switches_the_live_passes():
+    # English first (settled), then the speaker goes on in Urdu: the live passes must follow, or Whisper, forced into
+    # English, would write an English translation of the Urdu speech
+    det = Langs(early=[("en", 0.95), ("ur", 0.05)], late=[("en", 0.95), ("ur", 0.05)])
+    model = ScriptLang("hello there how are you mera naam waseem hai main class mein parhta hoon")
+    live = LiveTranscriber(model, languages=["en", "ur"], detect=det)
+    run(live, 2.4)
+    assert live.language == "en"
+    det.early = det.late = [("ur", 0.97), ("en", 0.03)]          # what is said now is Urdu
+    run(live, 3.0)
+    assert live.language == "ur" and model.calls[-1]["language"] == "ur"
+
+
+def test_a_chosen_language_is_not_switched_and_an_unsure_guess_does_not_switch():
+    det = Langs(early=[("ur", 0.97), ("en", 0.03)], late=[("ur", 0.97), ("en", 0.03)])
+    chosen = LiveTranscriber(ScriptLang("hello there how are you my good friend"), language="en", detect=det)
+    run(chosen, 4.0)
+    assert chosen.language == "en"
+    unsure = Langs(early=[("en", 0.95), ("ur", 0.05)], late=[("en", 0.95), ("ur", 0.05)])
+    live = LiveTranscriber(ScriptLang("hello there how are you my good friend"), languages=["en", "ur"], detect=unsure)
+    run(live, 2.4)
+    unsure.early = unsure.late = [("ur", 0.6), ("en", 0.4)]       # not sure enough to switch
+    run(live, 3.0)
+    assert live.language == "en"
+
+
+class _Warmable:
+    def __init__(self, name):
+        self.model_name, self.calls = name, 0
+
+    def transcribe_window(self, audio, language=None, prompt=None, hotwords=None, beam=1):
+        self.calls += 1
+        return [], language
+
+
+def test_warm_loads_the_multilingual_model_for_a_speaker_of_other_languages(svc):
+    # without an NVIDIA card the shared model knows only English: an Urdu speaker's first dictation must not wait
+    # for the multilingual one to load
+    shared, multi = _Warmable("base.en"), _Warmable("small")
+    svc._aligner, svc._ml_aligner = shared, multi
+    assert svc.dictation_warm(languages=["en", "ur"])["model"] == "small"
+    assert multi.calls and shared.calls
+    multi.calls = 0
+    assert svc.dictation_warm(language="en")["model"] == "base.en" and multi.calls == 0
+
+
+def test_words_written_where_nobody_spoke_are_dropped():
+    # real speech, then a second of quiet: a word the model writes in the quiet ("Tschüss", "Power.") is dropped
+    import soundfile as sf
+    from pathlib import Path
+    from scipy.signal import resample_poly
+    from firevoice.asr import spoken
+    a, sr = sf.read(Path(__file__).parents[1] / "bench" / "refs" / "libri_f.wav", dtype="float32")
+    a = resample_poly(a[: int(2.0 * sr)], SR, sr).astype(np.float32)
+    audio = np.concatenate([a, np.zeros(SR, np.float32)])
+    words = [("The", 0.1, 0.3), ("stove", 0.3, 0.7), ("Tschüss!", 2.3, 2.7)]
+    assert [w for w, _, _ in spoken(audio, words)] == ["The", "stove"]

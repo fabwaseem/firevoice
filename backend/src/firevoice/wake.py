@@ -36,6 +36,8 @@ NOT_NAMES = frozenset({"firefox", "firebase", "firework", "fireworks", "firewall
 
 KEEP_S = 8.0           # audio kept for looking back
 VAD_S = 4.0            # how far back the voice detector looks each time
+PAUSE_AFTER_S = 0.6     # the phrase's stretch of sound ended at most this long after the model's end of it: a pause followed
+TAIL_S = 0.15          # otherwise the dictation starts this long after the model's end of the phrase
 LOOK_S = 2.6           # how much of a stretch of speech is transcribed to find the phrase
 MIN_S = 0.35           # shorter than this is not the phrase
 FIRST_S = 0.85         # a stretch still going on is first looked at when it is this long (about the phrase itself)...
@@ -169,6 +171,15 @@ class WakeSpotter:
             self.buf = self.buf[extra:]
             self.base += extra
 
+    def _phrase_end(self, said: int, stretch_end: int, ended: bool) -> int:
+        """Where the dictation starts: after the wake phrase's last sound. The speech model's word times end early
+        (by a tenth to a third of a second), and the "-voice" left at the start of the dictation was written as a
+        word of its own ("Peace", "Tschüss"). A speaker who paused after the phrase: the dictation starts where the
+        voice detector heard the sound stop. One who ran straight on: a little after the model's time."""
+        if ended and stretch_end - said <= int(PAUSE_AFTER_S * SR):
+            return max(said, stretch_end)
+        return min(self.now, said + int(TAIL_S * SR))
+
     def step(self) -> Optional[dict]:
         if self.now - self._last_step < int(STEP_S * SR):
             return None
@@ -211,7 +222,7 @@ class WakeSpotter:
                     pass
             if end is not None:
                 self.handled, self._looking = self.now, None
-                return {"at": (a + end * SR) / SR, "heard": " ".join(w[0] for w in words).strip()}
+                return {"at": self._phrase_end(a + int(end * SR), e, ended) / SR, "heard": " ".join(w[0] for w in words).strip()}
             if ended or length >= LOOK_S:
                 self.handled, self._looking = (e if ended else self.now), None
             else:

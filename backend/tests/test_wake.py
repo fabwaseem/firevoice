@@ -131,8 +131,9 @@ def test_the_phrase_alone_then_a_pause_wakes_it():
 
     hit = run(WakeSpotter(transcribe, FakeVad()), [quiet(1.0), tone(0.8), quiet(1.0)])
     assert hit and hit["heard"] == "Hey FireVoice"
-    # the phrase ended 0.6 s into the stretch, which began 0.15 s before the speech (at 1.0 s)
-    assert hit["at"] == pytest.approx(0.85 + 0.6, abs=0.02)
+    # the model ends the phrase 0.6 s into the stretch (1.45 s), but its sound goes on to 1.8 s and then there is a
+    # pause: the dictation starts after the last of it, or that "-voice" would be written as a word ("Peace")
+    assert hit["at"] == pytest.approx(1.8, abs=0.02)
     assert 1 <= len(heard) <= 2
 
 
@@ -140,6 +141,8 @@ def test_the_phrase_followed_by_dictation_wakes_it_while_still_speaking():
     hit = run(WakeSpotter(lambda a: words("Hey FireVoice tell John I am late"), FakeVad()), [quiet(0.5), tone(6.0)])
     assert hit is not None
     assert hit["at"] < 2.5                     # found while the speech was still going on, not at its end
+    # running straight on: a little after the model's end of the phrase (0.35 + 0.6), not at the stretch's end
+    assert hit["at"] == pytest.approx(0.35 + 0.6 + wake.TAIL_S, abs=0.02)
 
 
 def test_other_speech_is_looked_at_once_and_never_wakes_it():

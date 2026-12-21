@@ -702,10 +702,28 @@ fn type_text(enigo: &mut Enigo, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Put text on the clipboard for a moment only: kept out of clipboard history (Windows' Win+V list, the cloud
+/// clipboard, and Mac clipboard managers that honour the nspasteboard.org convention), so dictations and the
+/// clipboard we put back do not pile up there.
+fn set_transient(clip: &mut arboard::Clipboard, text: &str) -> Result<(), arboard::Error> {
+    #[cfg(target_os = "windows")]
+    {
+        use arboard::SetExtWindows;
+        return clip.set().exclude_from_monitoring().text(text.to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use arboard::SetExtApple;
+        return clip.set().exclude_from_history().text(text.to_string());
+    }
+    #[allow(unreachable_code)]
+    clip.set_text(text.to_string())
+}
+
 fn paste_text(enigo: &mut Enigo, text: &str) -> Result<(), String> {
     let mut clip = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     let before = clip.get_text().ok();
-    clip.set_text(text.to_string()).map_err(|e| e.to_string())?;
+    set_transient(&mut clip, text).map_err(|e| e.to_string())?;
     thread::sleep(Duration::from_millis(30));
     // paste is Cmd+V on macOS, Ctrl+V elsewhere
     let paste_key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
@@ -713,10 +731,13 @@ fn paste_text(enigo: &mut Enigo, text: &str) -> Result<(), String> {
     let r = enigo.key(letter_key('v'), Direction::Click).map_err(|e| e.to_string());
     enigo.key(paste_key, Direction::Release).map_err(|e| e.to_string())?;
     r?;
-    // give the program time to read the clipboard, then put back what was there
+    // give the program time to read the clipboard, then put back what was there: only if the clipboard still holds
+    // our text (something copied in the meantime, by the person or a program, is theirs and stays)
     thread::sleep(Duration::from_millis(250));
     if let Some(b) = before {
-        let _ = clip.set_text(b);
+        if clip.get_text().map(|t| t == text).unwrap_or(false) {
+            let _ = set_transient(&mut clip, &b);
+        }
     }
     Ok(())
 }
@@ -731,7 +752,7 @@ fn grab_selection() -> String {
     let Ok(mut clip) = arboard::Clipboard::new() else { return String::new() };
     let before = clip.get_text().ok();
     let marker = format!("\u{2063}firevoice-{}", t0.elapsed().as_nanos());
-    if clip.set_text(marker.clone()).is_err() {
+    if set_transient(&mut clip, &marker).is_err() {
         return String::new();
     }
     let copied = Enigo::new(&Settings::default()).ok().and_then(|mut e| {
@@ -757,7 +778,7 @@ fn grab_selection() -> String {
     }
     match before {
         Some(b) => {
-            let _ = clip.set_text(b);
+            let _ = set_transient(&mut clip, &b);
         }
         None => {
             let _ = clip.clear();
