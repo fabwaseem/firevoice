@@ -10,6 +10,7 @@ export function Switch({
   className,
   disabled,
   id,
+  ariaLabel,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
@@ -18,10 +19,13 @@ export function Switch({
   className?: string;
   disabled?: boolean;
   id?: string;
+  /** the name a screen reader says when there is no visible label (the card's title, say) */
+  ariaLabel?: string;
 }) {
   const control = (
     <RSw.Root
       id={id}
+      aria-label={ariaLabel}
       checked={checked}
       onCheckedChange={onChange}
       disabled={disabled}

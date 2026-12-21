@@ -69,7 +69,7 @@ function StyleTile({ style, className }: { style?: Style | null; className?: str
   const [Icon, hue] = look(style);
   return (
     <span
-      className={cn("flex shrink-0 items-center justify-center rounded-[11px] text-white", className)}
+      className={cn("flex shrink-0 items-center justify-center rounded-md text-white", className)}
       style={{ background: `linear-gradient(135deg, hsl(${hue} 85% 62%), hsl(${(hue + 24) % 360} 80% 50%))` }}
       aria-hidden
     >

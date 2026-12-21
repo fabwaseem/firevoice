@@ -354,8 +354,8 @@ function ClipTools({ voice, isPlaying, onPlay, styleTitle }: { voice: Voice; isP
         {voice.quality_check?.cleaned && <Badge>Cleaned</Badge>}
         <div className="flex-1" />
         <Select value={strength} onChange={(v) => setStrength(v as typeof strength)} options={[{ value: "light", label: "Light" }, { value: "medium", label: "Medium" }, { value: "strong", label: "Strong" }, { value: "neural", label: "Deepest" }]} ariaLabel="Cleaning strength" />
-        <Button size="sm" variant="outline" loading={busy === "clean"} onClick={() => act("clean", () => api.cleanVoice(voice.voice_id, strength), "Clip cleaned")} leading={<Wand2 className="size-3.5" />}>Clean</Button>
-        <Button size="sm" variant="ghost" loading={busy === "restore"} onClick={() => act("restore", () => api.restoreVoice(voice.voice_id), "Original clip restored")} leading={<Undo2 className="size-3.5" />}>Restore original</Button>
+        <Button size="sm" variant="outline" loading={busy === "clean"} disabled={!!busy && busy !== "clean"} onClick={() => act("clean", () => api.cleanVoice(voice.voice_id, strength), "Clip cleaned")} leading={<Wand2 className="size-3.5" />}>Clean</Button>
+        <Button size="sm" variant="ghost" loading={busy === "restore"} disabled={!!busy && busy !== "restore"} onClick={() => act("restore", () => api.restoreVoice(voice.voice_id), "Original clip restored")} leading={<Undo2 className="size-3.5" />}>Restore original</Button>
       </div>
       <div>
         <p className="mb-1.5 text-[13px] font-medium text-ink">Style clips <span className="font-normal text-muted">the voice's own take per style, so renders keep the voice and the delivery</span></p>
@@ -366,14 +366,14 @@ function ClipTools({ voice, isPlaying, onPlay, styleTitle }: { voice: Voice; isP
                 {isPlaying(s) ? <Pause className="size-3" /> : <Play className="size-3" />}
               </button>
               {styleTitle(s)}
-              <button type="button" aria-label={`Remove ${styleTitle(s)} clip`} className="opacity-70 hover:opacity-100" onClick={() => act(`rm:${s}`, () => api.removeStyleClip(voice.voice_id, s))}>×</button>
+              <button type="button" aria-label={`Remove ${styleTitle(s)} clip`} disabled={!!busy} className="opacity-70 hover:opacity-100 disabled:opacity-30" onClick={() => act(`rm:${s}`, () => api.removeStyleClip(voice.voice_id, s))}>×</button>
             </span>
           )) : <span className="text-[12.5px] text-muted">None yet</span>}
         </div>
         {buildable.length > 0 && (
           <div className="mt-2 flex items-center gap-2">
             <Select value={style || buildable[0].name} onChange={setStyle} options={buildable.map((s) => ({ value: s.name, label: s.title || s.name }))} />
-            <Button size="sm" variant="outline" loading={busy === "build"}
+            <Button size="sm" variant="outline" loading={busy === "build"} disabled={!!busy && busy !== "build"}
               onClick={() => act("build", () => api.buildStyleClip(voice.voice_id, style || buildable[0].name), "Style clip built")} leading={<Hammer className="size-3.5" />}>Build clip</Button>
           </div>
         )}

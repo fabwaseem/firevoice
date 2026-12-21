@@ -14,7 +14,7 @@ export function ServerStatus({ compact }: { compact?: boolean }) {
   const pct = total && used != null ? used / total : 0;
   const state = online ? "Online" : health.isLoading ? "Connecting" : "Offline";
   const gpuName = gpu?.name?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "") ?? null;
-  const label = online ? (gpu?.name ? `${gpu.name}: ${fmtGB(used)} of ${fmtGB(total)} in use` : "Connected") : "Voice engine is not running";
+  const label = online ? (gpu?.name ? `${gpu.name}: ${fmtGB(used)} of ${fmtGB(total)} in use` : "Connected") : health.isLoading ? "Connecting to the voice engine" : "Voice engine is not running";
   // a plain dot, no halo: the word beside it carries the state
   const dot = (
     <span className={cn("size-[7px] shrink-0 rounded-full", online ? "bg-ok" : health.isLoading ? "animate-pulse bg-warn" : "bg-bad")} />
@@ -32,7 +32,7 @@ export function ServerStatus({ compact }: { compact?: boolean }) {
   if (compact) {
     return (
       <Tooltip content={`${state}, ${label}`} side="right">
-        <Link to="/engines" aria-label={label} className="mx-auto flex w-10 flex-col items-center gap-2 rounded-[10px] py-2.5 transition-colors hover:bg-surface-3/70">
+        <Link to="/engines" aria-label={label} className="mx-auto flex w-10 flex-col items-center gap-2 rounded-md py-2.5 transition-colors hover:bg-surface-3/70">
           {dot}
           {bar && <span className="w-5">{bar}</span>}
         </Link>
@@ -45,15 +45,21 @@ export function ServerStatus({ compact }: { compact?: boolean }) {
       <Link
         to="/engines"
         aria-label={label}
-        className="block rounded-[12px] bg-surface/70 px-3 py-2.5 ring-1 ring-line transition-colors hover:bg-surface"
+        className="block rounded-lg bg-surface/70 px-3 py-2.5 ring-1 ring-line transition-colors hover:bg-surface short:py-2"
       >
         <span className="flex items-center gap-2">
           {dot}
           <span className="text-[12.5px] font-medium text-ink">{state}</span>
-          {gpuName && <span className="ml-auto truncate text-[11.5px] text-faint">{gpuName}</span>}
+          {gpuName && <span className="ml-auto truncate text-[11.5px] text-faint short:hidden">{gpuName}</span>}
+          {/* short windows: one line, the memory figures in place of the card's name */}
+          {bar && (
+            <span className="ml-auto hidden text-[11px] text-faint tabular short:inline">
+              {used != null ? used.toFixed(1) : "–"} of {total?.toFixed(0)} GB
+            </span>
+          )}
         </span>
         {bar && (
-          <>
+          <span className="short:hidden">
             <span className="mt-2.5 block">{bar}</span>
             <span className="mt-1.5 flex items-baseline justify-between text-[11px] text-faint">
               <span>GPU memory</span>
@@ -61,7 +67,7 @@ export function ServerStatus({ compact }: { compact?: boolean }) {
                 {used != null ? used.toFixed(1) : "–"} of {total?.toFixed(0)} GB
               </span>
             </span>
-          </>
+          </span>
         )}
       </Link>
     </Tooltip>

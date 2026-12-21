@@ -63,7 +63,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-[10px] bg-surface-3 p-0.5", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-md bg-surface-3 p-0.5", className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -74,7 +74,7 @@ export function Segmented<T extends string>({
             aria-checked={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-[8px] font-medium whitespace-nowrap transition-[background,color,box-shadow]",
+              "inline-flex items-center gap-1.5 rounded-sm font-medium whitespace-nowrap transition-[background,color,box-shadow]",
               size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]",
               on ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.12)]" : "text-muted hover:text-ink",
             )}
@@ -130,11 +130,11 @@ export function Equalizer({ className, active = true }: { className?: string; ac
   );
 }
 
-export function ProgressBar({ value, className, tone = "fire" }: { value: number; className?: string; tone?: "fire" | "ok" | "info" }) {
+export function ProgressBar({ value, className, tone = "fire", label = "Progress" }: { value: number; className?: string; tone?: "fire" | "ok" | "info"; label?: string }) {
   const w = Math.max(0, Math.min(100, value * 100));
   const color = { fire: "fire-gradient", ok: "bg-ok", info: "bg-info" }[tone];
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)} role="progressbar" aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn("h-full rounded-full transition-[width] duration-300", color)} style={{ width: `${w}%` }} />
     </div>
   );
@@ -166,6 +166,32 @@ export function ArtTile({ seed, className, children, image }: { seed: string; cl
       aria-hidden
     >
       {children}
+    </div>
+  );
+}
+
+/** Why the action beside it cannot run yet, in one short line ("Choose a recording first."). Shown instead of leaving
+ * a greyed-out button to explain itself; announced politely when it changes. */
+export function ActionHint({ children, className }: { children?: ReactNode; className?: string }) {
+  if (!children) return null;
+  return (
+    <p role="status" className={cn("text-[12.5px] text-faint", className)}>
+      {children}
+    </p>
+  );
+}
+
+/** A list or panel that could not load, inside a card: what failed and a way to try again (not an empty state, which
+ * would say there is nothing there). */
+export function InlineError({ what, retry, className }: { what: string; retry?: () => void; className?: string }) {
+  return (
+    <div role="alert" className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-bad-soft px-3 py-2.5 text-[13px] text-bad", className)}>
+      <span>Could not load {what}. Check that FireVoice is running.</span>
+      {retry && (
+        <button type="button" onClick={retry} className="rounded-md px-2 py-1 font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-bad/40">
+          Try again
+        </button>
+      )}
     </div>
   );
 }

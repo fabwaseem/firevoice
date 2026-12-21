@@ -8,7 +8,7 @@ import type { ClipCheck } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { useStudio } from "@/stores/studio";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { AudioPlayer, Badge, Button, Card, Label, NativeSelect } from "@/components/ui";
+import { ActionHint, AudioPlayer, Badge, Button, Card, Label, NativeSelect } from "@/components/ui";
 import { TrySample } from "@/components/tools/TrySample";
 import { RecentHistory } from "@/components/history/HistoryList";
 import { useReleaseOnReplace, useSessionState } from "@/stores/session";
@@ -124,7 +124,10 @@ export function VoiceChangerView() {
             <option value="default">Default voice</option>
             {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? `, ${v.tagline}` : ""}</option>)}
           </NativeSelect>
-          <Button className="mt-3" variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>
+            <ActionHint>{!source ? "Choose a file or record yourself first." : null}</ActionHint>
+          </div>
           {result && (
             <div className="mt-4 space-y-2">
               <AudioPlayer autoPlay src={result.url} label="New voice" onDownload={() => void saveBlob(result.blob, `${vname}-voice-changer.mp3`)} />

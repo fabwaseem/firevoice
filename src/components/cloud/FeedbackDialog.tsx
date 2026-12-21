@@ -63,7 +63,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               aria-checked={kind === k.value}
               onClick={() => setKind(k.value)}
               className={cn(
-                "flex items-center gap-2.5 rounded-[12px] border px-3 py-2.5 text-left text-[13px] font-medium transition-colors",
+                "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-[13px] font-medium transition-colors",
                 kind === k.value ? "border-fire/50 bg-fire-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2",
               )}
             >

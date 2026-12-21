@@ -122,7 +122,7 @@ export function ScriptEditor({ supportsTags, supportsStyles = true, disabled, cl
         aria-label="Script"
         spellCheck
         className={cn(
-          "min-h-[240px] flex-1 resize-none rounded-xl border border-transparent bg-transparent px-1 py-1 text-[17px] leading-[1.65] text-ink placeholder:text-faint",
+          "min-h-[240px] flex-1 resize-none rounded-xl short:min-h-[160px] border border-transparent bg-transparent px-1 py-1 text-[17px] leading-[1.65] text-ink placeholder:text-faint",
           "focus:outline-none disabled:opacity-60",
         )}
       />

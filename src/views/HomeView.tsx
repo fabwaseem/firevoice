@@ -345,7 +345,7 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
       <Card raised className="relative h-full overflow-hidden p-7">
         <div className="relative flex h-full flex-col justify-between gap-6">
           <div>
-            <span className="grid size-10 place-items-center rounded-[10px] fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
+            <span className="grid size-10 place-items-center rounded-md fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
               <Keyboard className="size-5" />
             </span>
             <h2 className="font-display mt-5 text-[28px] leading-[1.1] font-semibold text-ink">Type with your voice, in any app</h2>
@@ -387,7 +387,7 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
       <div className="relative">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-            <span className="grid size-8 place-items-center rounded-[9px] fire-gradient text-white">
+            <span className="grid size-8 place-items-center rounded-md fire-gradient text-white">
               <Keyboard className="size-4" />
             </span>
             Dictation

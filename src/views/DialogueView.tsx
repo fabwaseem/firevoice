@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Timer, Users } from "@/components/icons";
 import { api } from "@/lib/api/client";
-import { errMessage, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
+import { errMessage, useHealth, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
 import type { DialogueResult } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { useStudio } from "@/stores/studio";
@@ -44,7 +44,8 @@ export function DialogueView() {
     return () => clearTimeout(t);
   }, [script]);
 
-  const detect = async (text = script) => {
+  const online = useHealth().isSuccess;
+  const detect = async (text = script, quiet = false) => {
     if (!text.trim()) {
       toast.error("Write a script first");
       return;
@@ -54,20 +55,22 @@ export function DialogueView() {
       setSpeakers(r.speakers);
       setCast(r.cast);
       setTurnsCount(r.turns.length);
+      detected.current = true;
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!quiet) toast.error(errMessage(e));
     }
   };
 
   // the cast is ready as soon as the page opens with a script (the example on a first visit)
+  // (only once the engine answers, and quietly: opening the page while it is offline is not an error)
   const detected = useRef(false);
   useEffect(() => {
-    if (!detected.current && script.trim() && speakers.length === 0) {   // a cast from an earlier visit stays
+    if (online && !detected.current && script.trim() && speakers.length === 0) {   // a cast from an earlier visit stays
       detected.current = true;
-      void detect(script);
+      void detect(script, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [online]);
 
   // Speak's engine is the default for every speaker, but only when it is a speech engine that is set up
   const speechEngines = useEngines("tts");

@@ -6,7 +6,7 @@ import { api } from "@/lib/api/client";
 import { errMessage } from "@/lib/api/hooks";
 import type { DictationHistoryItem } from "@/lib/api/types";
 import { cn, dayGroup, langName, relTime } from "@/lib/utils";
-import { Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, Dialog, EmptyState, Input, Tooltip } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, Dialog, EmptyState, InlineError, Input, Skeleton, Tooltip } from "@/components/ui";
 import { VOCAB_KEY } from "./DictationVocabulary";
 
 export const HISTORY_KEY = ["dictation-history"];
@@ -72,7 +72,7 @@ export function DictationHistoryPanel() {
           { icon: Clock, label: "Time saved over typing", value: saved >= 1 ? `${Math.round(saved)} min` : "–" },
         ].map(({ icon: Icon, label, value }) => (
           <Card key={label} className="flex items-center gap-3 px-4 py-3.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-fire-soft text-fire">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fire-soft text-fire">
               <Icon className="size-[17px]" />
             </span>
             <div className="min-w-0">
@@ -97,7 +97,11 @@ export function DictationHistoryPanel() {
         />
         <CardBody className="space-y-3">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your dictations" aria-label="Search your dictations" leading={<Search className="size-4" />} />
-          {d && d.items.length === 0 ? (
+          {hist.isLoading ? (
+            <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
+          ) : hist.isError && !d ? (
+            <InlineError what="your dictations" retry={() => void hist.refetch()} />
+          ) : d && d.items.length === 0 ? (
             <EmptyState
               icon={<Mic />}
               title={query ? "Nothing matches" : "Nothing dictated yet"}
@@ -134,17 +138,17 @@ export function DictationHistoryPanel() {
                   </div>
                   <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                     <Tooltip content="Teach FireVoice a word from this">
-                      <button type="button" aria-label="Fix a word" onMouseDown={(e) => e.preventDefault()} onClick={() => fixWord(h)} className="grid size-8 place-items-center rounded-[9px] text-muted hover:bg-surface-3/70 hover:text-ink">
+                      <button type="button" aria-label="Fix a word" onMouseDown={(e) => e.preventDefault()} onClick={() => fixWord(h)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-3/70 hover:text-ink">
                         <GraduationCap className="size-4" />
                       </button>
                     </Tooltip>
                     <Tooltip content="Copy">
-                      <button type="button" aria-label="Copy this dictation" onClick={() => copy(h.text)} className="grid size-8 place-items-center rounded-[9px] text-muted hover:bg-surface-3/70 hover:text-ink">
+                      <button type="button" aria-label="Copy this dictation" onClick={() => copy(h.text)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-3/70 hover:text-ink">
                         <Copy className="size-4" />
                       </button>
                     </Tooltip>
                     <Tooltip content="Remove">
-                      <button type="button" aria-label="Remove this dictation" onClick={() => del.mutate(h.id)} className="grid size-8 place-items-center rounded-[9px] text-muted hover:bg-bad-soft hover:text-bad">
+                      <button type="button" aria-label="Remove this dictation" onClick={() => del.mutate(h.id)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-bad-soft hover:text-bad">
                         <Trash2 className="size-4" />
                       </button>
                     </Tooltip>

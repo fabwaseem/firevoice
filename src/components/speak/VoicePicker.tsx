@@ -84,7 +84,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
               }}
               className="mt-1 flex w-full items-center gap-3 rounded-lg border border-dashed border-line p-2 text-left transition-colors hover:border-fire/50 hover:bg-fire-soft/40"
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-fire-soft text-fire"><Wand2 className="size-4" /></span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fire-soft text-fire"><Wand2 className="size-4" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-semibold text-ink">Design a new voice…</span>
                 <span className="block truncate text-[12px] text-muted">Describe it, hear three takes, keep one in Voices</span>

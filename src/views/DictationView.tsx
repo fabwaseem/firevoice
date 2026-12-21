@@ -81,22 +81,22 @@ function Stage() {
         </div>
 
         {!desktop && (
-          <p className="mt-4 flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
+          <p className="mt-4 flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
             <AlertTriangle className="size-4 shrink-0" /> Dictation works in the FireVoice desktop app, not in a browser.
           </p>
         )}
         {desktop && config.enabled && live.hotkeyError && (
-          <p className="mt-4 flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
+          <p className="mt-4 flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
             <AlertTriangle className="size-4 shrink-0" /> {live.hotkeyError}
           </p>
         )}
         {desktop && config.enabled && !online && (
-          <p className="mt-4 flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
+          <p className="mt-4 flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
             <AlertTriangle className="size-4 shrink-0" /> FireVoice's voice engine is not running yet. Dictation starts working once it is.
           </p>
         )}
         {live.phase === "error" && live.message && (
-          <p className="mt-4 flex items-center gap-2 rounded-[10px] bg-bad-soft px-3 py-2 text-[12.5px] text-bad">
+          <p className="mt-4 flex items-center gap-2 rounded-md bg-bad-soft px-3 py-2 text-[12.5px] text-bad">
             <AlertTriangle className="size-4 shrink-0" /> {live.message}
           </p>
         )}
@@ -134,7 +134,7 @@ function Stage() {
               rows={4}
               placeholder={config.mode === "onstop" ? "Click here, start dictating, and stop: your words appear here, polished. Say “new line” for a line break." : "Click here, start dictating, and your words appear as you speak. Say “new line” for a line break."}
               className={cn(
-                "w-full resize-y rounded-[12px] border bg-surface-2 px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-[border-color,box-shadow]",
+                "w-full resize-y rounded-lg border bg-surface-2 px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-[border-color,box-shadow]",
                 "placeholder:text-faint focus:border-fire focus:shadow-[0_0_0_3px_var(--fire-soft)]",
                 live.phase === "listening" ? "border-fire" : "border-line-strong",
               )}
@@ -202,7 +202,7 @@ function SettingsCard() {
           />
         </Row>
         {config.mode === "realtime" && config.activation === "hold" && (
-          <p className="rounded-[10px] bg-info-soft px-3 py-2 text-[12.5px] text-info">
+          <p className="rounded-md bg-info-soft px-3 py-2 text-[12.5px] text-info">
             While the hotkey is held down, the words wait and are typed the moment you let go (typing while Ctrl or Alt is down would trigger
             shortcuts). To see them typed as you speak, use Press.
           </p>
@@ -319,7 +319,7 @@ export function DictationView() {
       <div className="flex flex-col gap-4">
         <Stage />
         <DictationWhatsNew open={open} />
-        <nav role="tablist" aria-label="Dictation" data-tour="dictation-tabs" className="flex gap-1 overflow-x-auto rounded-[14px] bg-surface-2 p-1">
+        <nav role="tablist" aria-label="Dictation" data-tour="dictation-tabs" className="flex gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1">
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -328,7 +328,7 @@ export function DictationView() {
               aria-selected={tab === value}
               onClick={() => setTab(value)}
               className={cn(
-                "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
+                "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
                 tab === value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
               )}
             >

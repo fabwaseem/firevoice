@@ -298,7 +298,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
   if (collapsed) {
     return (
       <Tooltip content={`${label}: FireVoice ${check.version}`} side="right">
-        <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative mx-auto flex size-10 items-center justify-center rounded-[10px] transition-colors", tone)}>
+        <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative mx-auto flex size-10 items-center justify-center rounded-md transition-colors", tone)}>
           <Icon className={cn("size-[18px]", state === "downloading" && "animate-spin")} strokeWidth={state === "ready" ? 3 : 2} />
           {state === "idle" && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-fire ring-2 ring-bg-elev" />}
         </button>
@@ -306,7 +306,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
     );
   }
   return (
-    <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative flex w-full items-center gap-2.5 overflow-hidden rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors", tone)}>
+    <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative flex w-full items-center gap-2.5 overflow-hidden rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors", tone)}>
       <Icon className={cn("size-4 shrink-0", state === "downloading" && "animate-spin")} strokeWidth={state === "ready" ? 3 : 2} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="shrink-0 text-[11px] font-normal tabular opacity-70">{check.version}</span>

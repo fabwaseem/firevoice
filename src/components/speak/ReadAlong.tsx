@@ -30,7 +30,7 @@ export function ReadAlong({ words, className }: { words: WordTime[]; className?:
             disabled={live}
             onClick={() => requestSeek(w.start)}
             className={cn(
-              "rounded-[6px] px-1 py-0.5 text-[15px] transition-colors duration-100",
+              "rounded-sm px-1 py-0.5 text-[15px] transition-colors duration-100",
               on ? "fire-gradient text-white shadow-[0_2px_8px_-2px_rgba(255,90,45,0.6)]" : past ? "text-ink" : "text-muted",
               !live && "hover:bg-surface-3",
             )}

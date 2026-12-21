@@ -5,6 +5,9 @@ import { KineticIcon } from "kineticons";
 import { windowClose, windowMaximize, windowMinimize, windowRestore } from "@kineticons/core/icons";
 import type { IconDef } from "@kineticons/core";
 import { AccountButton } from "@/components/cloud/AccountButton";
+import { FeedbackDialog } from "@/components/cloud/FeedbackDialog";
+import { MessageSquareText } from "@/components/icons";
+import { Tooltip, TooltipProvider } from "@/components/ui";
 import { isMac } from "@/lib/platform";
 
 /** The window's own controls: FireVoice draws its title bar (the system one is turned off, tauri.conf.json). The bar
@@ -52,7 +55,8 @@ export function TitleBar({ overlay, scrolled }: { overlay?: boolean; scrolled?: 
         overlay && scrolled && "is-scrolled",
       )}
     >
-      {/* sign in (through the browser), or the account when signed in */}
+      {/* feedback, then sign in (through the browser) or the account when signed in */}
+      <FeedbackButton />
       <AccountButton />
       {/* macOS has its own window buttons (top left, drawn by the system) */}
       {!isMac && <div className={cn("flex", !focused && "opacity-60")}>
@@ -77,10 +81,32 @@ function Control({ label, icon, danger, corner, onClick }: { label: string; icon
         "grid w-[46px] place-items-center text-muted outline-none transition-[color,background,opacity] duration-100 focus-visible:bg-surface-3",
         danger ? "hover:bg-[#e5373a] hover:text-white active:bg-[#c42b2e]" : "hover:bg-surface-3 hover:text-ink active:bg-line-strong",
         // the window's own rounded corner (Windows 11: 8 px), so the red never pokes out of it; square when maximized
-        corner && "rounded-tr-[8px]",
+        corner && "rounded-tr-sm",
       )}
     >
       <KineticIcon icon={icon} size={12} strokeWidth={2.4} />
     </button>
+  );
+}
+
+/** "Send feedback": opens the feedback form (desktop app only: it is sent through the app). */
+function FeedbackButton() {
+  const [open, setOpen] = useState(false);
+  if (!inTauri()) return null;
+  // its own provider: the title bar is also drawn on the startup, welcome and error screens, outside the shell's
+  return (
+    <TooltipProvider>
+      <Tooltip content="Send feedback">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Send feedback"
+          className="grid w-[42px] place-items-center text-muted outline-none transition-colors duration-100 hover:bg-surface-3 hover:text-ink focus-visible:bg-surface-3"
+        >
+          <MessageSquareText className="size-[17px]" />
+        </button>
+      </Tooltip>
+      <FeedbackDialog open={open} onOpenChange={setOpen} />
+    </TooltipProvider>
   );
 }

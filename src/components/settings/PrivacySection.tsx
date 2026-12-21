@@ -54,7 +54,7 @@ export function PrivacySection() {
               : "Nothing about how you use FireVoice is sent."
           }
         />
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-surface-2 px-3.5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3.5 py-3">
           <div className="min-w-0">
             <span className="block text-[13px] font-medium text-ink">Delete my usage data</span>
             <span className="block text-[12px] text-muted">Removes everything this computer sent from FireVoice's servers and turns sharing off.</span>

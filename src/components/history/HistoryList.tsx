@@ -8,7 +8,7 @@ import { engineName } from "@/lib/engineNames";
 import { saveBlob } from "@/lib/audio";
 import { cn, fmtTime, relTime } from "@/lib/utils";
 import { usePlayer } from "@/stores/player";
-import { Button, ConfirmDialog, EmptyState, Skeleton, Tooltip } from "@/components/ui";
+import { Button, ConfirmDialog, EmptyState, InlineError, Skeleton, Tooltip } from "@/components/ui";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 import type { TimedWord } from "@/lib/words";
 
@@ -93,11 +93,11 @@ export function HistoryRow({ item, compact, select }: { item: HistoryItem; compa
       onKeyDown={select ? (e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), select.toggle()) : undefined}
     >
       {select ? (
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] border-2 transition-colors", select.on ? "border-fire bg-fire text-white" : "border-line-strong bg-surface")}>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-md border-2 transition-colors", select.on ? "border-fire bg-fire text-white" : "border-line-strong bg-surface")}>
           {select.on && <Check className="size-4" strokeWidth={3} />}
         </span>
       ) : (
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px]", k.tint)}>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-md", k.tint)}>
           <Icon className="size-[17px]" />
         </span>
       )}
@@ -181,6 +181,8 @@ export function RecentHistory({ kinds, title = "Recent", limit = 8, empty }: { k
       <div className="surface rounded-xl p-1.5">
         {q.isLoading ? (
           <div className="space-y-1.5 p-1.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-11 rounded-lg" />)}</div>
+        ) : q.isError ? (
+          <InlineError className="m-1" what="what you made" retry={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <EmptyState className="py-8" icon={<History />} title="Nothing yet" description={empty ?? "What you make here is saved automatically and shows up here."} />
         ) : (

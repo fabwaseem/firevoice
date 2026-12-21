@@ -75,6 +75,14 @@ export function AppShell() {
     <TooltipProvider>
       {/* the sidebar is the recessed well of the window; the page is the raised panel beside it */}
       <div className="relative flex h-full w-full overflow-hidden bg-bg-elev">
+        {/* keyboard users jump past the sidebar's links straight to the page */}
+        <a
+          href="#main"
+          onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}
+          className="sr-only z-50 rounded-lg bg-surface px-3 py-2 text-[13px] font-medium text-ink shadow-lg ring-2 ring-fire/50 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+        >
+          Skip to the page
+        </a>
         <Sidebar />
         {/* content column: the window's own strip (drag, account, window buttons) on the well, the page panel under it;
             the player floats over the panel, never over the sidebar */}
@@ -84,7 +92,8 @@ export function AppShell() {
           <main
             ref={mainRef}
             id="main"
-            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-9 pt-8 pb-6 transition-[padding] duration-300")}
+            tabIndex={-1}
+            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-9 pt-8 pb-6 short:px-7 short:pt-6 transition-[padding] duration-300")}
             style={{ paddingBottom: hasTrack ? 116 : 28 }}
           >
             <FinishSetupBanner />

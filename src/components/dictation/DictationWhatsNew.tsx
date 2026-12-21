@@ -94,9 +94,9 @@ export function DictationWhatsNew({ open }: { open: (tab: DictationTab) => void 
             key={title}
             type="button"
             onClick={() => open(tab)}
-            className="group flex items-start gap-3 rounded-[12px] bg-surface-2 px-3.5 py-3 text-left transition-colors hover:bg-surface-3"
+            className="group flex items-start gap-3 rounded-lg bg-surface-2 px-3.5 py-3 text-left transition-colors hover:bg-surface-3"
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-fire-soft text-fire">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-fire-soft text-fire">
               <Icon className="size-4" />
             </span>
             <span className="min-w-0">

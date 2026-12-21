@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { cn, fmtDuration, relTime } from "@/lib/utils";
 import { usePlayer } from "@/stores/player";
 import { ArtTile, Badge, Button, Equalizer, ProgressBar, Tooltip } from "@/components/ui";
-import { downloadJobAudio, errorText, hasAudio, jobAudioSrc, isTerminal, jobTitle, kindLabel, resultNumber, statusLabel, statusTone } from "./jobUtils";
+import { downloadJobAudio, plainError, hasAudio, jobAudioSrc, isTerminal, jobTitle, kindLabel, resultNumber, statusLabel, statusTone } from "./jobUtils";
 
 const KIND_ICON: Record<Job["kind"], typeof AudioLines> = {
   tts: AudioLines, batch: Layers, design: Sparkles, previews: Play, project: BookOpen, style_refs: Palette, dialogue: MessagesSquare, install: HardDriveDownload, dub: Languages, voices: Library,
@@ -39,7 +39,7 @@ export function JobRow({
   };
   const running = job.status === "running";
   const duration = resultNumber(job, "duration");
-  const err = errorText(job);
+  const err = plainError(job);
 
   const play = () => {
     const player = usePlayer.getState();
@@ -57,6 +57,8 @@ export function JobRow({
       aria-pressed={selected}
       onClick={onSelect}
       onKeyDown={(e) => {
+        // keys pressed on the row's own buttons (play, download, delete) belong to those buttons
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onSelect();
@@ -93,7 +95,7 @@ export function JobRow({
             </span>
           </div>
         )}
-        {err && <p className="mt-1 truncate text-[12px] text-bad">{err}</p>}
+        {err && <p className="mt-1 truncate text-[12px] text-bad" title={err.detail ?? err.text}>{err.text}</p>}
       </div>
 
       <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>

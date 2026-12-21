@@ -182,7 +182,10 @@ export function Tour() {
   useEffect(() => {
     if (step == null) return;
     const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if (e.key === "Escape") stop();
+      else if (typing) return;
       else if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft" && step > 0) go(step - 1);
     };
@@ -241,7 +244,7 @@ export function Tour() {
       ))}
       {hole && (
         <div
-          className="tour-ring pointer-events-none absolute rounded-[14px]"
+          className="tour-ring pointer-events-none absolute rounded-lg"
           style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h, transition: "all 0.35s cubic-bezier(.2,.8,.2,1)" }}
         />
       )}

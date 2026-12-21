@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dices, Music, PenLine, Sparkles, Timer, Waves } from "@/components/icons";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ const IDEAS: Record<Kind, string[]> = {
 
 /** Sound effects, ambience and music from a description (Crackle, Bonfire). Everything made is kept in History. */
 export function SoundView() {
+  const navigate = useNavigate();
   const engines = useEngines("sfx");
   const [kind, setKind] = useSessionState<Kind>("sound.kind", "sfx");
   const [prompt, setPrompt] = useSessionState("sound.prompt", IDEAS.sfx[0]);
@@ -74,9 +75,14 @@ export function SoundView() {
           </p>
         )}
         {engine && !engine.ready && (
-          <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
-            {engine.title} is not installed yet. Install it from <Link to="/engines" className="font-medium text-fire hover:underline">Engines</Link> (about 3 GB with its model).
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-[13px] text-muted">
+            <span>
+              <span className="font-medium text-ink">{engine.title} is not installed yet.</span> It is a one-time download of about 3 GB.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => navigate("/engines")}>
+              Install from Engines
+            </Button>
+          </div>
         )}
         <div className="mt-4">
           <Label htmlFor="snd-prompt" icon={<PenLine />}>Describe it</Label>
@@ -104,10 +110,11 @@ export function SoundView() {
             <input id="snd-len" type="range" min={1} max={kind === "music" ? 180 : 30} step={kind === "music" ? 1 : 0.5} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="w-full accent-[var(--fire)]" />
           </div>
           <div>
-            <Label htmlFor="snd-seed" hint="empty = new" icon={<Dices />}>Seed</Label>
-            <input id="snd-seed" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ""))} className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-fire" />
+            <Label htmlFor="snd-seed" hint="optional" icon={<Dices />}>Seed</Label>
+            <input id="snd-seed" inputMode="numeric" placeholder="New each time" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ""))} className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-fire" />
           </div>
-          <Button leading={<Sparkles className="size-4" />} loading={busy} disabled={!engine?.ready} onClick={make}>
+          {/* when the engine is missing, the notice at the top of the card says so and links to Engines */}
+          <Button variant="primary" leading={<Sparkles className="size-4" />} loading={busy} disabled={!engine?.ready} onClick={make}>
             Make it
           </Button>
         </div>

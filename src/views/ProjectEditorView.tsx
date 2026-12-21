@@ -139,8 +139,9 @@ export function ProjectEditorView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.data?.status, job.data?.progress]);
 
-  if (q.isLoading || !draft) return <div className="page-width space-y-3"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
-  if (q.isError || !p) return <LoadError message={errMessage(q.error)} retry={() => void q.refetch()} />;
+  if (q.isError) return <LoadError message={errMessage(q.error)} retry={() => void q.refetch()} />;
+  if (q.isLoading || (p && !draft)) return <div className="page-width space-y-3"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
+  if (!p || !draft) return <LoadError message="This project was not found. It may have been deleted." retry={() => void q.refetch()} />;
 
   const c = (p.counts ?? {}) as Partial<Record<string, number>>;
   const counts = { rendered: c.rendered ?? 0, locked: c.locked ?? 0, stale: c.stale ?? 0, draft: c.draft ?? 0 };
@@ -262,7 +263,7 @@ export function ProjectEditorView() {
   return (
     <div className="page-width">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link to="/projects" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2 text-[13px] text-ink-2 hover:bg-surface-3"><ArrowLeft className="size-4" />Projects</Link>
+        <Link to="/projects" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-ink-2 hover:bg-surface-3"><ArrowLeft className="size-4" />Projects</Link>
         <input aria-label="Project title" value={title} onChange={(e) => { setTitle(e.target.value); edit(draft, e.target.value); }}
           className="min-w-[200px] flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-[24px] font-bold tracking-tight text-ink hover:border-line focus:border-fire focus:outline-none" />
         <Badge tone="ok">{counts.rendered + counts.locked} ready</Badge>

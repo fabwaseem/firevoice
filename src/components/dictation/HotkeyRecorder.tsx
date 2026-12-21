@@ -46,7 +46,7 @@ export function HotkeyRecorder({ value, onChange, disabled }: { value: string; o
         onBlur={() => setRecording(false)}
         aria-label={recording ? "Press the new key combination" : `Dictation hotkey: ${hotkeyLabels(value).join(" plus ")}. Press to change.`}
         className={cn(
-          "flex h-9 min-w-[150px] items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[12.5px] outline-none transition-[border-color,box-shadow,background]",
+          "flex h-9 min-w-[150px] items-center justify-center gap-1.5 rounded-md border px-3 text-[12.5px] outline-none transition-[border-color,box-shadow,background]",
           "focus-visible:shadow-[0_0_0_3px_var(--fire-soft)] disabled:opacity-50",
           recording ? "border-fire bg-fire-soft text-fire" : "border-line-strong bg-surface text-ink hover:bg-surface-2",
         )}

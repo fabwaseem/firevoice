@@ -25,7 +25,7 @@ export function Tooltip({
           side={side}
           sideOffset={6}
           collisionPadding={8}
-          className="z-[60] flex items-center gap-2 rounded-[10px] bg-ink px-2.5 py-1.5 text-[12px] font-medium text-bg shadow-lg fade-up"
+          className="z-[60] flex items-center gap-2 rounded-md bg-ink px-2.5 py-1.5 text-[12px] font-medium text-bg shadow-lg fade-up"
         >
           {content}
           {shortcut && <kbd className="rounded-[5px] bg-white/15 px-1.5 py-0.5 font-sans text-[10.5px] tracking-wide">{shortcut}</kbd>}

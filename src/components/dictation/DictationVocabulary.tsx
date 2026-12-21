@@ -20,7 +20,7 @@ export function DictionaryLinkCard() {
       to="/dictionary"
       className="group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-fire/40 hover:bg-surface-2"
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-fire-soft text-fire">
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-fire-soft text-fire">
         <BookA className="size-4" />
       </span>
       <span className="min-w-0 flex-1">

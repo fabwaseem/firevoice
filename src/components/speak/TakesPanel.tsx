@@ -8,7 +8,7 @@ import { errMessage, qk, useKeptRender } from "@/lib/api/hooks";
 import type { KeptRender, QualityReport, RenderChunk, RenderTake, WordTime } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { usePlayer } from "@/stores/player";
-import { Badge, Button, Card, Dialog, Skeleton, Tooltip } from "@/components/ui";
+import { Badge, Button, Card, Dialog, InlineError, Skeleton, Tooltip } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 
@@ -86,7 +86,8 @@ export function TakesPanel({ renderId, format, onAudio }: {
   };
 
   if (q.isLoading) return <Skeleton className="h-24" />;
-  if (q.isError || !q.data) return null;
+  if (q.isError) return <InlineError what="the passages of this render" retry={() => void q.refetch()} />;
+  if (!q.data) return null;
   const m = q.data;
 
   return (
@@ -173,8 +174,8 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setDraft(null);
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit("splice");
+                if (e.key === "Escape") { e.preventDefault(); setDraft(null); }
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit("splice"); }
               }}
               rows={2}
               className="w-full resize-y rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[14px] text-ink outline-none focus:border-fire"
@@ -198,7 +199,7 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
           <Tooltip key={t.n} content={`Take ${t.n}: score ${t.score}, ${t.duration}s, seed ${t.seed}${t.n === c.chosen ? " (in use)" : " (double-click to use)"}`}>
             <button type="button" onClick={() => onPlay(c.index, t.n)} onDoubleClick={() => onChoose(t.n)} disabled={!!busy}
               aria-label={`Play take ${t.n}`} aria-pressed={t.n === c.chosen}
-              className={cn("h-7 min-w-7 rounded-[9px] border border-line bg-surface-3 px-1.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-fire hover:text-ink",
+              className={cn("h-7 min-w-7 rounded-md border border-line bg-surface-3 px-1.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-fire hover:text-ink",
                 t.n === c.chosen && "border-fire bg-fire-soft text-fire", playing === `${c.index}.${t.n}` && "fire-gradient text-white")}>
               {t.n}
             </button>

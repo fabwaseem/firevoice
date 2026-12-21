@@ -1,5 +1,6 @@
 import { lazy, type ComponentType } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { createHashRouter, Navigate, RouterProvider } from "react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { RouteError } from "@/components/shell/RouteError";
@@ -42,8 +43,13 @@ const router = createHashRouter([
   {
     path: "/",
     element: <AppShell />,
+    // last resort: the shell itself failed
     errorElement: <RouteError />,
     children: [
+      {
+        // a page that throws shows its error inside the shell: the sidebar, the player and the audio keep going
+        errorElement: <RouteError inPage />,
+        children: [
       { index: true, element: <HomeView /> },
       { path: "speak", element: <SpeakView /> },
       { path: "history", element: <HistoryView /> },
@@ -67,6 +73,8 @@ const router = createHashRouter([
       { path: "projects/:projectId", element: <ProjectEditorView /> },
       { path: "settings", element: <SettingsView /> },
       { path: "account", element: <AccountView /> },
+        ],
+      },
     ],
   },
 ]);
@@ -74,6 +82,8 @@ const router = createHashRouter([
 export default function App() {
   return (
     <AppErrorBoundary>
+      {/* animations made in script honour "reduce motion" too, like the CSS ones */}
+      <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
         <UpdateGate>
           <StartupGate>
@@ -81,6 +91,7 @@ export default function App() {
           </StartupGate>
         </UpdateGate>
       </QueryClientProvider>
+      </MotionConfig>
     </AppErrorBoundary>
   );
 }

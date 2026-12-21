@@ -33,6 +33,23 @@ export function errorText(job: Job): string | null {
   return job.error.message || "Something went wrong.";
 }
 
+/** The common ways a job fails, said plainly with what to do. The original message stays available as the detail. */
+const PLAIN_ERRORS: [RegExp, string][] = [
+  [/WinError 10013|forbidden by its access permissions|access permissions/i, "Windows blocked the download. A firewall, antivirus or VPN may be stopping FireVoice from going online: allow it, then try again."],
+  [/getaddrinfo|Name or service not known|nodename nor servname|Temporary failure in name resolution|urlopen error|Connection(Refused|Reset)Error|connection (refused|reset)|Max retries exceeded|timed out|Timeout/i, "FireVoice could not reach the download server. Check the internet connection, then try again."],
+  [/No space left|disk full|ENOSPC|not enough space/i, "The disk is full. Free some space, or pick another drive under Settings, Engines and storage, then try again."],
+  [/CUDA out of memory|out of memory|OutOfMemoryError/i, "The graphics card ran out of memory. Unload other engines on the Engines page, or pick a smaller engine, then try again."],
+  [/server stopped while this job was queued or running/i, "FireVoice was closed or restarted while this was running. Start it again to finish."],
+];
+
+/** A failed job's message in plain words, and the original text when it was replaced. */
+export function plainError(job: Job): { text: string; detail?: string } | null {
+  const raw = errorText(job);
+  if (!raw) return null;
+  for (const [re, text] of PLAIN_ERRORS) if (re.test(raw)) return { text, detail: raw };
+  return { text: raw };
+}
+
 export function isTerminal(job: Job): boolean {
   return job.status === "done" || job.status === "failed" || job.status === "cancelled";
 }

@@ -7,7 +7,7 @@ import { statusLabel } from "@/components/jobs/jobUtils";
 import { errMessage, useJob, useVoices } from "@/lib/api/hooks";
 import type { DubLine } from "@/lib/api/types";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { AudioPlayer, Badge, Button, Card, Label, NativeSelect, ProgressBar, Switch } from "@/components/ui";
+import { ActionHint, AudioPlayer, Badge, Button, Card, Label, NativeSelect, ProgressBar, Switch } from "@/components/ui";
 import { TrySample } from "@/components/tools/TrySample";
 import { useSessionState } from "@/stores/session";
 
@@ -135,9 +135,12 @@ export function DubbingView() {
             </div>
             <Switch checked={music} onChange={setMusic} label="Keep the music and effects" description="Separates them from the original voices (needs the voice separator from Engines)" />
             <Switch checked={better} onChange={setBetter} label="Better translation" description="A larger model (5 GB, downloaded once), clearly more accurate" />
-            <Button leading={<Languages className="size-4" />} disabled={!file || !!live || !langs.data} loading={busy} onClick={start}>
-              Dub it
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="primary" leading={<Languages className="size-4" />} disabled={!file || !!live || !langs.data} loading={busy} onClick={start}>
+                Dub it
+              </Button>
+              <ActionHint>{!file ? "Choose a recording or video first." : !langs.data && !busy ? "Loading the languages…" : null}</ActionHint>
+            </div>
           </div>
         </Card>
       </div>

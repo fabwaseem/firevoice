@@ -6,7 +6,7 @@ import { errMessage, useVoices } from "@/lib/api/hooks";
 import { fmtDuration, relTime, truncate } from "@/lib/utils";
 import { usePlayer } from "@/stores/player";
 import { Badge, Button, Card, CardBody, CardHeader, Equalizer, ProgressBar } from "@/components/ui";
-import { downloadJobAudio, errorText, hasAudio, jobAudioSrc, jobTitle, kindLabel, payloadSummary, resultCount, resultNumber, statusLabel, statusTone } from "./jobUtils";
+import { downloadJobAudio, plainError, hasAudio, jobAudioSrc, jobTitle, kindLabel, payloadSummary, resultCount, resultNumber, statusLabel, statusTone } from "./jobUtils";
 import { engineName } from "@/lib/engineNames";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 import type { TimedWord } from "@/lib/words";
@@ -57,7 +57,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
   const voices = useVoices();
   const voiceName = (id?: string) => (id ? (voices.data ?? []).find((v) => v.voice_id === id)?.name || id : undefined);
   const title = jobTitle(job);
-  const err = errorText(job);
+  const err = plainError(job);
   const p = payloadSummary(job);
   const duration = resultNumber(job, "duration");
   const rtf = resultNumber(job, "rtf");
@@ -125,7 +125,13 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
         )}
         {err && (
           <div role="alert" className="rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">
-            {err}
+            {err.text}
+            {err.detail && (
+              <details className="mt-1.5 text-[12px] text-bad/80">
+                <summary className="cursor-pointer select-none">Technical details</summary>
+                <p className="mt-1 break-words font-mono text-[11.5px]">{err.detail}</p>
+              </details>
+            )}
           </div>
         )}
 

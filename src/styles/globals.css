@@ -3,6 +3,8 @@
 @import "@fontsource-variable/bricolage-grotesque/opsz.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* short windows: a 1366x768 laptop leaves about 720px, so the shell tightens up below 860 */
+@custom-variant short (@media (max-height: 860px));
 
 /* ------------------------------------------------------------------ tokens */
 /* Studio console: warm graphite surfaces and one ember signal colour (the FireVoice flame), used like a recording
@@ -239,8 +241,20 @@
     border-bottom-color: var(--line);
   }
 }
-/* the page you are on: its sidebar icon keeps the deeper duotone fill (the motion still waits for the pointer) */
-[aria-current="page"] svg.ki { --ki-tone: 0.26; }
+/* macOS-style continuous corners (squircles) where the engine draws them (Chromium 139+, so the Windows and Linux
+   webviews); a squircle reads tighter than a circular arc of the same radius, so the scale opens up with it. Pills and
+   circles stay round. WebKit (macOS) keeps the ordinary arcs at the ordinary sizes. */
+@supports (corner-shape: squircle) {
+  :root {
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --radius-xl: 22px;
+    --radius-2xl: 30px;
+  }
+  *, ::before, ::after { corner-shape: squircle; }
+  [class*="rounded-full"], input[type="range"], input[type="range"]::-webkit-slider-thumb { corner-shape: round; }
+}
 /* every page is the same width (Home's), centred: one place to change it */
 @utility page-width { width: 100%; max-width: 1300px; margin-inline: auto; }
 @utility tabular { font-variant-numeric: tabular-nums; }
