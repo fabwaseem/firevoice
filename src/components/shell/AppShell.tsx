@@ -93,7 +93,7 @@ export function AppShell() {
             ref={mainRef}
             id="main"
             tabIndex={-1}
-            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-9 pt-8 pb-6 short:px-7 short:pt-6 transition-[padding] duration-300")}
+            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-8 pt-5 pb-6 short:px-6 short:pt-4 transition-[padding] duration-300")}
             style={{ paddingBottom: hasTrack ? 116 : 28 }}
           >
             <FinishSetupBanner />
