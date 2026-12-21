@@ -92,7 +92,7 @@ export function VoiceCard({ voice, onOpen, index = 0 }: { voice: Voice; onOpen: 
       <button type="button" onClick={() => onOpen(voice)} className="min-w-0 text-left">
         <h3 className="truncate text-[14px] font-semibold text-ink">{voice.name}</h3>
         <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-muted">
-          {voice.tagline ? truncate(voice.tagline, 64) : voice.description ? truncate(voice.description, 60) : [genderLabel(voice.gender), voice.accent].filter(Boolean).join(" · ") || langName(voice.language)}
+          {voice.tagline ? truncate(voice.tagline, 64) : voice.description ? truncate(voice.description, 60) : [genderLabel(voice.gender), voice.accent].filter(Boolean).join(", ") || langName(voice.language)}
         </p>
       </button>
 

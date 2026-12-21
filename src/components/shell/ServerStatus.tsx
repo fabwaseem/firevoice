@@ -34,7 +34,7 @@ export function ServerStatus({ compact }: { compact?: boolean }) {
 
   if (compact) {
     return (
-      <Tooltip content={`${state} · ${label}`} side="right">
+      <Tooltip content={`${state}, ${label}`} side="right">
         <Link to="/engines" aria-label={label} className="mx-auto flex w-10 flex-col items-center gap-1.5 rounded-[10px] py-2 transition-colors hover:bg-surface-3/70">
           {dot}
           {bar}

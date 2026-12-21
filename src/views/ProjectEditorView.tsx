@@ -268,7 +268,7 @@ export function ProjectEditorView() {
         <Badge tone="ok">{counts.rendered + counts.locked} ready</Badge>
         {counts.stale > 0 && <Badge tone="warn">{counts.stale} changed</Badge>}
         {counts.draft > 0 && <Badge>{counts.draft} draft</Badge>}
-        <Badge>{p.words} words · {fmtTime(p.duration)}</Badge>
+        <Badge>{p.words} words, {fmtTime(p.duration)}</Badge>
         <span className={cn("text-[12px]", saving === "error" ? "text-bad" : "text-muted")}>{saving === "saving" ? "Saving…" : saving === "error" ? "Not saved" : "Saved"}</span>
       </div>
 
@@ -290,7 +290,7 @@ export function ProjectEditorView() {
 
       <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
         <summary className="cursor-pointer text-[14px] font-semibold text-ink">
-          Defaults <span className="ml-2 text-[12.5px] font-normal text-muted">voice {voiceName(p.defaults.voice)}{styled ? ` · style ${p.defaults.style ?? "conversational"}` : ""} · used by every paragraph without its own</span>
+          Defaults <span className="ml-2 text-[12.5px] font-normal text-muted">voice {voiceName(p.defaults.voice)}{styled ? `, style ${p.defaults.style ?? "conversational"}` : ""}, used by every paragraph without its own</span>
         </summary>
         <div className="mt-3 grid gap-3 md:grid-cols-4">
           <div><Label icon={<Mic2 />}>Voice</Label>
@@ -326,7 +326,7 @@ export function ProjectEditorView() {
                 <input aria-label="Chapter title" value={ch.title}
                   onChange={(e) => edit(draft.map((c, i) => (i === ci ? { ...c, title: e.target.value } : c)))}
                   className="flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-[16px] font-semibold text-ink hover:border-line focus:border-fire focus:outline-none" />
-                <span className="text-[12px] text-muted">{ch.paragraphs.length} paragraph{ch.paragraphs.length === 1 ? "" : "s"} · {fmtTime(server?.duration ?? 0)}</span>
+                <span className="text-[12px] text-muted">{ch.paragraphs.length} paragraph{ch.paragraphs.length === 1 ? "" : "s"}, {fmtTime(server?.duration ?? 0)}</span>
                 {ch.id && (
                   <Tooltip content="Play the chapter">
                     <Button size="icon-sm" variant="ghost" aria-label="Play chapter" onClick={() => play(`ch:${ch.id}`, api.chapterAudioUrl(projectId, ch.id!))}>
@@ -450,7 +450,7 @@ function CheckCard({ check }: { check: AudiobookCheck }) {
   return (
     <Card className="mb-4 overflow-x-auto p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ClipboardCheck className="size-4 shrink-0 text-fire" />Audiobook check</h3>
+        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ClipboardCheck className="size-4 shrink-0 text-faint" />Audiobook check</h3>
         <Badge tone={check.pass ? "ok" : "warn"}>{check.pass ? "Every chapter passes" : "Some checks fail"}</Badge>
         <span className="text-[12px] text-muted">{check.master ? "with the audiobook master" : "as rendered; turn on Audiobook master to fix loudness and peaks on export"}</span>
       </div>

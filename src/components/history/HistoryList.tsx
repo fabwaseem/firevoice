@@ -64,7 +64,7 @@ export function HistoryRow({ item, compact, select }: { item: HistoryItem; compa
   const play = (stem: string, label: string) => {
     const id = `history:${item.id}:${stem}`;
     if (usePlayer.getState().track?.id === id) return toggle();
-    load({ id, title: item.title, subtitle: stem === "audio" ? k.label : `${k.label} · ${label}`, src: api.historyAudioUrl(item, stem), duration: item.duration ?? undefined, href: "/history" });
+    load({ id, title: item.title, subtitle: stem === "audio" ? k.label : `${k.label}, ${label}`, src: api.historyAudioUrl(item, stem), duration: item.duration ?? undefined, href: "/history" });
   };
   const download = async (stem: string, format = "mp3") => {
     try {

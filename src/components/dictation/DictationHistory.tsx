@@ -125,10 +125,11 @@ export function DictationHistoryPanel() {
                           <Wand2 className="size-3" /> Command
                         </Badge>
                       )}
-                      <span>{relTime(h.at)}</span>
-                      <span>· {h.words} words</span>
-                      {h.app && <span>· {h.app.charAt(0).toUpperCase() + h.app.slice(1)}</span>}
-                      {h.language && <span>· {langName(h.language)}</span>}
+                      <span>
+                        {relTime(h.at)}, {h.words} words
+                        {h.app && `, in ${h.app.charAt(0).toUpperCase() + h.app.slice(1)}`}
+                        {h.language && `, ${langName(h.language)}`}
+                      </span>
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">

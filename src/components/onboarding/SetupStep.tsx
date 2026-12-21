@@ -60,9 +60,9 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
             <div className="min-w-0 text-[13px]">
               <div className="font-medium text-ink">
                 {gpu ?? noGpuLabel(hw.other_gpus)}
-                {hw.vram_gb ? <span className="font-normal text-muted"> · {hw.vram_gb.toFixed(0)} GB graphics memory</span> : null}
-                {hw.ram_gb ? <span className="font-normal text-muted"> · {toGib(hw.ram_gb).toFixed(0)} GB RAM</span> : null}
-                {hw.disk_free_gb != null ? <span className="font-normal text-muted"> · {toGib(hw.disk_free_gb).toFixed(0)} GB free</span> : null}
+                {hw.vram_gb ? <span className="font-normal text-muted">, {hw.vram_gb.toFixed(0)} GB graphics memory</span> : null}
+                {hw.ram_gb ? <span className="font-normal text-muted">, {toGib(hw.ram_gb).toFixed(0)} GB RAM</span> : null}
+                {hw.disk_free_gb != null ? <span className="font-normal text-muted">, {toGib(hw.disk_free_gb).toFixed(0)} GB free on disk</span> : null}
               </div>
               {fr.engine?.reason && <p className="mt-0.5 leading-relaxed text-muted">{fr.engine.reason}</p>}
             </div>

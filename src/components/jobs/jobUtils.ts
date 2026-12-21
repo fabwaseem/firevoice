@@ -22,7 +22,9 @@ export function statusLabel(status: string): string {
 }
 
 export function jobTitle(job: Job): string {
-  return job.title?.trim() || kindLabel(job.kind);
+  // titles the backend writes start lower case ("install Inferno"); shown as a heading they start with a capital
+  const t = job.title?.trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : kindLabel(job.kind);
 }
 
 export function errorText(job: Job): string | null {

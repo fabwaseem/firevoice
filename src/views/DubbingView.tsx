@@ -82,7 +82,7 @@ export function DubbingView() {
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><FileAudio className="size-4 shrink-0 text-fire" />Original</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><FileAudio className="size-4 shrink-0 text-faint" />Original</h3>
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-2 px-4 py-8 text-center hover:border-fire">
             <Upload className="size-6 text-fire" />
             <span className="text-[13.5px] font-medium text-ink">{file ? file.name : "Choose a recording or video"}</span>
@@ -116,7 +116,7 @@ export function DubbingView() {
         </Card>
 
         <Card className="p-5">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic2 className="size-4 shrink-0 text-fire" />Voices</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic2 className="size-4 shrink-0 text-faint" />Voices</h3>
           <div className="space-y-4">
             <div>
               <Label htmlFor="db-voice" icon={<Mic2 />}>Voice</Label>
@@ -170,7 +170,7 @@ export function DubbingView() {
                   </Button>
                 ))}
                 <span className="text-[12.5px] text-muted">
-                  {NAMES[result.source_language] ?? result.source_language} → {NAMES[result.target_language] ?? result.target_language} · {result.lines} lines · {result.duration}s{result.voices_kept ? " · original voices kept" : ""}
+                  {NAMES[result.source_language] ?? result.source_language} → {NAMES[result.target_language] ?? result.target_language}, {result.lines} lines, {result.duration}s{result.voices_kept ? ", original voices kept" : ""}
                 </span>
               </div>
               {lines.length > 0 && (

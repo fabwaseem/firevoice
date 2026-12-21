@@ -83,7 +83,7 @@ function ProjectCard({ p, onOpen }: { p: ProjectSummary; onOpen: () => void }) {
     <button type="button" onClick={onOpen} className="text-left">
       <Card className="h-full p-4 transition-colors hover:border-fire">
         <h3 className="truncate text-[16px] font-semibold text-ink">{p.title}</h3>
-        <p className="mt-1 text-[12.5px] text-muted">{p.chapters} chapter{p.chapters === 1 ? "" : "s"} · {p.paragraphs} paragraphs · {p.words} words</p>
+        <p className="mt-1 text-[12.5px] text-muted">{p.chapters} chapter{p.chapters === 1 ? "" : "s"}, {p.paragraphs} paragraphs, {p.words} words</p>
         <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-surface-3">
           <span className="bg-ok" style={{ width: `${(100 * ready) / n}%` }} />
           <span className="bg-warn" style={{ width: `${(100 * counts.stale) / n}%` }} />
@@ -146,7 +146,7 @@ function NewProjectDialog({ open, onOpenChange, onCreated }: { open: boolean; on
           <div><Label icon={<Mic2 />}>Voice</Label>
             <NativeSelect value={voice} onChange={(e) => setVoice(e.target.value)}>
               <option value="default">Default voice</option>
-              {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? ` · ${v.tagline}` : ""}</option>)}
+              {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? `, ${v.tagline}` : ""}</option>)}
             </NativeSelect></div>
           {acts && (
             <div><Label icon={<Palette />}>Style</Label>

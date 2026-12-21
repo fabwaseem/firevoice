@@ -116,7 +116,7 @@ export function DialogueView() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Card className="p-4">
           <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><FileText className="size-4 shrink-0 text-fire" />Script</h3>
+            <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><FileText className="size-4 shrink-0 text-faint" />Script</h3>
             <div className="flex-1" />
             <Button size="sm" variant="ghost" onClick={() => { setScript(EXAMPLE); void detect(EXAMPLE); }} leading={<Lightbulb className="size-3.5" />}>Example</Button>
           </div>
@@ -128,11 +128,11 @@ export function DialogueView() {
           </p>
           <div className="mt-2 flex items-center gap-2">
             <Button variant="outline" leading={<Search className="size-4" />} onClick={() => void detect()}>Find speakers</Button>
-            {turnsCount > 0 && <span className="text-[12.5px] text-muted">{turnsCount} turns · {speakers.length} speaker{speakers.length === 1 ? "" : "s"}</span>}
+            {turnsCount > 0 && <span className="text-[12.5px] text-muted">{turnsCount} turns, {speakers.length} speaker{speakers.length === 1 ? "" : "s"}</span>}
           </div>
         </Card>
         <Card className="p-4">
-          <h3 className="mb-2 text-[14px] font-semibold text-ink flex items-center gap-2"><Users className="size-4 shrink-0 text-fire" />Cast</h3>
+          <h3 className="mb-2 text-[14px] font-semibold text-ink flex items-center gap-2"><Users className="size-4 shrink-0 text-faint" />Cast</h3>
           {speakers.length === 0 ? (
             <EmptyState icon={<MessagesSquare className="size-5" />} title="No speakers yet" description="Write a script and press Find speakers." />
           ) : (

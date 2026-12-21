@@ -158,7 +158,7 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
   // the quick setup already runs behind this screen: say so, quietly
   const status =
     phase === "setting-up"
-      ? `Preparing FireVoice in the background · ${Math.round(Math.min(0.95, ((setup?.step ?? 0) + 0.5) / (setup?.steps ?? 3)) * 100)}%`
+      ? `Preparing FireVoice in the background, ${Math.round(Math.min(0.95, ((setup?.step ?? 0) + 0.5) / (setup?.steps ?? 3)) * 100)}%`
       : phase === "starting"
         ? "Starting FireVoice…"
         : inTauri() && health.isSuccess && phase === "idle"
@@ -169,33 +169,29 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
       <div className="onb-rise mx-auto mb-6 w-fit rounded-[22px] onb-glow">
         <Logo size={68} />
       </div>
-      <h1 className="onb-rise text-[42px] leading-[1.05] font-semibold tracking-[-0.035em] text-ink" style={{ animationDelay: "80ms" }}>
-        Natural voices,
-        <br />
-        <span className="bg-gradient-to-r from-fire-2 to-fire bg-clip-text text-transparent">made on your own computer.</span>
+      {/* one voice, one colour: the headline is the moment on this screen, set large in the display face */}
+      <h1 className="onb-rise mx-auto max-w-[24ch] text-balance text-[56px] leading-[1] font-semibold tracking-[-0.03em] text-ink" style={{ animationDelay: "80ms" }}>
+        Natural voices, made on your own computer.
       </h1>
       <p className="onb-rise mx-auto mt-4 max-w-[640px] text-[15.5px] leading-relaxed text-muted" style={{ animationDelay: "160ms" }}>
         FireVoice turns text into expressive speech, copies and designs voices, types what you say in any program, dubs, transcribes and
         makes sound, all on your graphics card. Private, fast, and yours.
       </p>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 text-left md:grid-cols-4">
+      {/* what it does, as an open list under hairlines rather than a wall of boxes */}
+      <div className="mt-12 grid grid-cols-2 gap-x-8 gap-y-7 text-left md:grid-cols-4">
         {FEATURES.map((f, i) => (
-          <div
-            key={f.title}
-            className="onb-rise group rounded-2xl border border-line bg-surface/70 p-4 backdrop-blur-sm transition-colors hover:border-fire/40"
-            style={{ animationDelay: `${240 + i * 55}ms` }}
-          >
-            <span className="mb-3 flex size-9 items-center justify-center rounded-xl bg-fire-soft text-fire transition-colors group-hover:fire-gradient group-hover:text-white">
-              <f.icon className="size-[18px]" />
-            </span>
-            <div className="text-[14px] font-semibold text-ink">{f.title}</div>
-            <p className="mt-1 text-[12.5px] leading-snug text-muted">{f.text}</p>
+          <div key={f.title} className="onb-rise border-t border-line pt-4" style={{ animationDelay: `${240 + i * 45}ms` }}>
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+              <f.icon className="size-4 shrink-0 text-fire" />
+              {f.title}
+            </div>
+            <p className="mt-1.5 text-[13px] leading-snug text-muted">{f.text}</p>
           </div>
         ))}
       </div>
 
-      <div className="onb-rise mt-8 flex flex-col items-center gap-3" style={{ animationDelay: "720ms" }}>
+      <div className="onb-rise mt-12 flex flex-col items-center gap-3" style={{ animationDelay: "640ms" }}>
         <Button size="lg" variant="primary" className="h-12 px-8 text-[15px]" trailing={<ArrowRight className="size-4" />} onClick={onStart}>
           Get started
         </Button>
@@ -642,7 +638,7 @@ function DictationStep({ onNext, onBack }: { onNext: () => void; onBack: () => v
             <div className="rounded-xl bg-surface-2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted">
               <span className="flex items-center gap-2 font-medium text-ink">
                 <Loader2 className="size-3.5 animate-spin text-fire" /> Speech recognition is still downloading
-                {extras?.status === "running" && ` · ${Math.round(extras.progress * 100)}%`}
+                {extras?.status === "running" && `, ${Math.round(extras.progress * 100)}%`}
               </span>
               Your settings are saved. The hotkey works as soon as the download finishes, even after you've moved on.
             </div>
@@ -685,16 +681,16 @@ function ReadyStep({ engine, onFinish, onBack }: { engine: string | null; onFini
   const engineTitle = [report.data?.recommended, ...(report.data?.alternatives ?? [])].find((o) => o?.engine === engine)?.title ?? engine;
   const voices = report.data?.voices ?? 0;
   const rows = [
-    { label: "Voice engine", value: engineTitle ? `${engineTitle} · loaded and ready` : "Choose one on the Engines page", ok: !!engine },
+    { label: "Voice engine", value: engineTitle ? `${engineTitle}, loaded and ready` : "Choose one on the Engines page", ok: !!engine },
     { label: "Voice library", value: voices ? `${voices} voices ready to use` : "Add voices on the Voices page", ok: voices > 0 },
     {
       label: "Dictation",
       value: config.enabled ? (
         <>
-          On · <Keys hotkey={config.hotkey} />
+          On, <Keys hotkey={config.hotkey} />
         </>
       ) : (
-        "Off · turn it on any time on the Dictation page"
+        "Off, turn it on any time on the Dictation page"
       ),
       ok: config.enabled,
     },

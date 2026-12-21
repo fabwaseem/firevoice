@@ -533,7 +533,7 @@ function ActivityChart({ s }: { s: Stats }) {
     <Card className="min-h-[314px] p-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-          <Activity className="size-4 shrink-0 text-fire" />
+          <Activity className="size-4 shrink-0 text-faint" />
           Audio made per day
         </h3>
         {groups.length > 0 && (

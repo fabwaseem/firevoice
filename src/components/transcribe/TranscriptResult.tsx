@@ -35,7 +35,7 @@ export function TranscriptResult({ result, source, trackId }: { result: STTResul
   const srt = useMemo(() => wordsToSrt(result.words), [result.words]);
 
   // the player gets its own object URL each time and releases it when another track replaces it
-  const track = () => ({ id: trackId, title: source.name, subtitle: `Transcript · ${langName(result.language)}`, src: URL.createObjectURL(source.blob), blob: source.blob, duration: result.duration, words: result.words, href: "/transcribe" });
+  const track = () => ({ id: trackId, title: source.name, subtitle: `Transcript, ${langName(result.language)}`, src: URL.createObjectURL(source.blob), blob: source.blob, duration: result.duration, words: result.words, href: "/transcribe" });
   const ensureLoaded = () => {
     if (!isCurrent) load(track(), false);
   };
@@ -64,19 +64,13 @@ export function TranscriptResult({ result, source, trackId }: { result: STTResul
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone="fire">
-              {langName(result.language)} · {Math.round(result.language_probability * 100)}%
+              {langName(result.language)}, {Math.round(result.language_probability * 100)}% sure
             </Badge>
-            <span className="tabular">{fmtDuration(result.duration)} audio</span>
-            <span aria-hidden>·</span>
-            <span className="tabular">{fmtDuration(result.seconds)} processing</span>
-            {speed != null && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="tabular">{speed.toFixed(1)}× real time</span>
-              </>
-            )}
-            <span aria-hidden>·</span>
-            <span>{/cuda|gpu/i.test(String(result.device ?? "")) ? "on your GPU" : "on your computer"}</span>
+            <span className="tabular">
+              {fmtDuration(result.duration)} of audio in {fmtDuration(result.seconds)}
+              {speed != null && `, ${speed.toFixed(1)}× real time`}
+              {/cuda|gpu/i.test(String(result.device ?? "")) ? ", on your GPU" : ", on your computer"}
+            </span>
           </span>
         }
         action={

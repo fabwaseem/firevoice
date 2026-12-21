@@ -198,7 +198,7 @@ export function SystemSection() {
             ))}
           </ul>
           <p className="mt-2 text-[12px] text-muted tabular">
-            {p.limits.cpu_threads} processor threads · {p.limits.vram_budget_bytes != null ? `${fmtGb(p.limits.vram_budget_bytes)} of graphics memory · ` : ""}
+            {p.limits.cpu_threads} processor threads, {p.limits.vram_budget_bytes != null ? `${fmtGb(p.limits.vram_budget_bytes)} of graphics memory, ` : ""}
             up to {p.limits.parallel_workers} {p.limits.parallel_workers === 1 ? "copy" : "copies"} of an engine at once
           </p>
         </div>
@@ -218,7 +218,7 @@ export function SystemSection() {
           <Row icon={<Cpu />} title="Processor">
             <div>{hw.cpu.brand}</div>
             <div className="text-[12px] text-muted">
-              {cores} · {fmtGb(hw.memory.total_bytes)} memory ({fmtGb(hw.memory.available_bytes)} free)
+              {cores}, {fmtGb(hw.memory.total_bytes)} memory ({fmtGb(hw.memory.available_bytes)} free)
             </div>
           </Row>
           <Row icon={<Monitor />} title="System">
@@ -238,7 +238,7 @@ export function SystemSection() {
                       : g.vram_total_bytes != null
                         ? `${fmtGb(g.vram_total_bytes)} of its own memory${g.vram_free_bytes != null ? `, ${fmtGb(g.vram_free_bytes)} free` : ""}`
                         : "Memory not reported"}
-                  {g.driver_version ? ` · driver ${g.driver_version}` : ""}
+                  {g.driver_version ? `, driver ${g.driver_version}` : ""}
                 </div>
               </div>
             ))}
@@ -248,7 +248,7 @@ export function SystemSection() {
               .filter((v) => !v.removable)
               .map((v) => (
                 <div key={v.mount} className="text-[13px]">
-                  {v.mount} <span className="text-muted">· {fmtGb(v.available_bytes)} free of {fmtGb(v.total_bytes)}{v.kind !== "unknown" ? ` · ${v.kind.toUpperCase()}` : ""}</span>
+                  {v.mount} <span className="text-muted">· {fmtGb(v.available_bytes)} free of {fmtGb(v.total_bytes)}{v.kind !== "unknown" ? `, ${v.kind.toUpperCase()}` : ""}</span>
                 </div>
               ))}
           </Row>

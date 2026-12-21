@@ -16,7 +16,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variants: Record<Variant, string> = {
   // the one lit control on a screen: ember, with a fine light edge on top
   primary:
-    "fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.18)] hover:brightness-[1.06] active:brightness-95 disabled:shadow-none",
+    "fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.18)] hover:brightness-[1.06] active:brightness-95 disabled:bg-none disabled:bg-surface-3 disabled:text-faint disabled:opacity-100 disabled:shadow-none",
   secondary: "bg-ink text-bg hover:opacity-90 active:opacity-80 dark:bg-ink dark:text-bg",
   soft: "bg-fire-soft text-fire hover:bg-[color-mix(in_srgb,var(--fire-soft)_80%,var(--fire)_20%)]",
   ghost: "text-ink-2 hover:bg-surface-3 hover:text-ink active:bg-surface-3",

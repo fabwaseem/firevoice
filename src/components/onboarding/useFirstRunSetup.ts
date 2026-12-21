@@ -148,7 +148,7 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
 
   const torch = extras?.items.find((i) => i.id === "wheel:torch");
   const dl = extras && extras.stage === "download" && extras.total_bytes > 0
-    ? `${fmtBytes(extras.done_bytes)} of ${fmtBytes(extras.total_bytes)}${extras.bytes_per_sec > 0 ? ` · ${fmtBytes(extras.bytes_per_sec)}/s` : ""}`
+    ? `${fmtBytes(extras.done_bytes)} of ${fmtBytes(extras.total_bytes)}${extras.bytes_per_sec > 0 ? `, ${fmtBytes(extras.bytes_per_sec)}/s` : ""}`
     : "";
 
   const phases: Phase[] = [

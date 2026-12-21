@@ -151,15 +151,17 @@ export function ArtTile({ seed, className, children, image }: { seed: string; cl
       </div>
     );
   }
+  // the brand's own range, red-orange to amber, so tiles sit with the voice portraits instead of a rainbow;
+  // the seed only moves the hue a little and the light's angle
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  const hue = h % 360;
-  const hue2 = (hue + 40 + (h % 60)) % 360;
+  const hue = 6 + (h % 30);
+  const angle = 120 + (h % 70);
   return (
     <div
-      className={cn("relative flex items-center justify-center overflow-hidden rounded-lg text-white", className)}
+      className={cn("relative flex items-center justify-center overflow-hidden rounded-lg text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]", className)}
       style={{
-        background: `radial-gradient(120% 120% at 20% 10%, hsl(${hue2} 80% 70%), transparent 60%), linear-gradient(145deg, hsl(${hue} 70% 55%), hsl(${(hue + 300) % 360} 60% 40%))`,
+        background: `linear-gradient(${angle}deg, hsl(${hue + 8} 92% 62%), hsl(${hue} 82% 46%))`,
       }}
       aria-hidden
     >

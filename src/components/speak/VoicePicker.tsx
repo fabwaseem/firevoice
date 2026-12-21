@@ -72,7 +72,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
               onSelect={() => { onChange("default"); setOpen(false); }}
               tile={<Star className="size-4" />}
               seed={defaultVoice?.voice_id ?? "default"}
-              title={defaultVoice ? `${defaultVoice.name} · default` : "Default voice"}
+              title={defaultVoice ? `${defaultVoice.name}, default` : "Default voice"}
               subtitle={defaultVoice?.tagline || defaultVoice?.description || "Whatever the server marks as default"}
             />
             <button

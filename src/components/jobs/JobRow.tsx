@@ -47,7 +47,7 @@ export function JobRow({
       player.toggle();
       return;
     }
-    player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)} · ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
+    player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)}, ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
   };
 
   return (
@@ -79,23 +79,11 @@ export function JobRow({
             {statusLabel(job.status)}
           </Badge>
         </div>
-        <div className="mt-0.5 flex items-center gap-2 text-[12px] text-muted">
-          <span>{kindLabel(job.kind)}</span>
-          <span aria-hidden>·</span>
-          <span>{relTime(job.created)}</span>
-          {job.elapsed != null && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="tabular">{fmtDuration(job.elapsed)} elapsed</span>
-            </>
-          )}
-          {duration != null && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="tabular">{fmtDuration(duration)} audio</span>
-            </>
-          )}
-        </div>
+        <p className="mt-0.5 text-[12px] text-muted">
+          {kindLabel(job.kind)}, {relTime(job.created)}
+          {job.elapsed != null && <span className="tabular">, took {fmtDuration(job.elapsed)}</span>}
+          {duration != null && <span className="tabular">, {fmtDuration(duration)} of audio</span>}
+        </p>
         {running && (
           <div className="mt-2 flex items-center gap-3">
             <ProgressBar value={job.progress ?? 0} className="max-w-xs" />

@@ -92,7 +92,7 @@ export function TakesPanel({ renderId, format, onAudio }: {
   return (
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ListOrdered className="size-4 shrink-0 text-fire" />Passages and takes</h3>
+        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ListOrdered className="size-4 shrink-0 text-faint" />Passages and takes</h3>
         <span className="text-[12.5px] text-muted">
           {m.chunks.length} passage{m.chunks.length === 1 ? "" : "s"}
         </span>

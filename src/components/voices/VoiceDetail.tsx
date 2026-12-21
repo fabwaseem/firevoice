@@ -144,7 +144,7 @@ function DetailBody({ voice, onClose }: { voice: Voice; onClose: () => void }) {
                 k="Consent"
                 v={
                   consent.data.basis === "consent"
-                    ? [consent.data.by || "Given", consent.data.via, (consent.data.time || "").slice(0, 10)].filter(Boolean).join(" · ") + (consent.data.clip_note ? ` (${consent.data.clip_note})` : "")
+                    ? [consent.data.by || "Given", consent.data.via, (consent.data.time || "").slice(0, 10)].filter(Boolean).join(", ") + (consent.data.clip_note ? ` (${consent.data.clip_note})` : "")
                     : sentenceCase(consent.data.basis)
                 }
               />

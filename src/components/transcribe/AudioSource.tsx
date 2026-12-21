@@ -183,7 +183,7 @@ function FilePreview({ file, onClear, disabled }: { file: SourceFile; onClear: (
         <p className="truncate text-[13.5px] font-medium text-ink">{file.name}</p>
         <p className="text-[12px] text-muted tabular">
           {fmtBytes(file.blob.size)}
-          {file.duration != null && ` · ${fmtTime(file.duration)}`}
+          {file.duration != null && `, ${fmtTime(file.duration)}`}
         </p>
       </div>
       <Button variant="ghost" size="icon-sm" aria-label="Remove file" onClick={onClear} disabled={disabled}>

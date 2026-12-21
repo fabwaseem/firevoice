@@ -42,7 +42,7 @@ export function QualityView({ r }: { r: QualityReport }) {
         icon={r.verdict === "good" ? <CheckCircle2 /> : <AlertTriangle />}
         tone={r.verdict === "good" ? "ok" : "warn"}
         title={r.verdict === "good" ? "Sounds good" : "Worth a listen"}
-        detail={`${r.duration}s checked${r.notes.length ? ` · ${r.notes.length} thing${r.notes.length > 1 ? "s" : ""} to look at` : ""}`}
+        detail={`${r.duration}s checked${r.notes.length ? `, ${r.notes.length} thing${r.notes.length > 1 ? "s" : ""} to look at` : ""}`}
       />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {r.mos && (
@@ -90,7 +90,7 @@ export function QualityView({ r }: { r: QualityReport }) {
       ))}
       {r.notes.map((n) => (
         <p key={n} className="text-[12.5px] text-muted">
-          · {n}
+         , {n}
         </p>
       ))}
     </div>

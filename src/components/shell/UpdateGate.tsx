@@ -218,7 +218,7 @@ function UpdateCard() {
                 </span>
                 <span className="text-faint tabular">
                   {status && status.downloaded > 0 && `${fmtBytes(status.downloaded)}${status.total ? ` of ${fmtBytes(status.total)}` : ""}`}
-                  {status && status.bytes_per_sec > 0 && ` · ${fmtBytes(status.bytes_per_sec)}/s`}
+                  {status && status.bytes_per_sec > 0 && `, ${fmtBytes(status.bytes_per_sec)}/s`}
                 </span>
               </div>
               <ProgressBar value={frac} />
@@ -290,7 +290,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
 
   const frac = status?.total ? Math.min(1, status.downloaded / status.total) : 0;
   const label =
-    state === "ready" ? "Restart to update" : state === "downloading" ? `Updating · ${Math.round(frac * 100)}%` : state === "failed" ? "Update failed · retry" : "Update available";
+    state === "ready" ? "Restart to update" : state === "downloading" ? `Updating, ${Math.round(frac * 100)}%` : state === "failed" ? "Update failed, retry" : "Update available";
   const Icon = state === "ready" ? Check : state === "downloading" ? Loader2 : state === "failed" ? AlertTriangle : Sparkles;
   const tone = state === "ready" ? "bg-ok-soft text-ok hover:bg-ok-soft/70" : state === "failed" ? "bg-bad-soft text-bad hover:bg-bad-soft/70" : "bg-fire-soft text-fire hover:bg-fire-soft/70";
   const open = () => set({ dismissed: null, folded: false });

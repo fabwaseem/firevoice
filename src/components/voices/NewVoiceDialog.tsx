@@ -334,7 +334,7 @@ export function NewVoiceDialog({
                       <Select
                         value={engineValue}
                         onChange={setEngine}
-                        options={designEngines.map((e) => ({ value: e.name, label: e.title, description: [e.tier?.quality, e.tier?.speed].filter(Boolean).join(" · ") }))}
+                        options={designEngines.map((e) => ({ value: e.name, label: e.title, description: [e.tier?.quality, e.tier?.speed].filter(Boolean).join(", ") }))}
                         ariaLabel="Design engine"
                       />
                     ) : (

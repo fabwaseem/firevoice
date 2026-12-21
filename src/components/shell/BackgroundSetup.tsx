@@ -71,9 +71,9 @@ export function BackgroundSetup({ startFolded = false }: { startFolded?: boolean
           {failed
             ? "Setup stopped"
             : running
-              ? `Setting up · ${Math.round(progress * 100)}%`
+              ? `Setting up, ${Math.round(progress * 100)}%`
               : jobs.length
-                ? `Engine · ${Math.round((jobs[0].progress ?? 0) * 100)}%`
+                ? `Engine, ${Math.round((jobs[0].progress ?? 0) * 100)}%`
                 : "Ready"}
         </button>
       </InCorner>
@@ -115,7 +115,7 @@ export function BackgroundSetup({ startFolded = false }: { startFolded?: boolean
                 <span className="text-faint tabular">
                   {fmtBytes(extras.bytes_per_sec)}/s
                   {fmtEta(extras.total_bytes - extras.done_bytes, extras.bytes_per_sec) &&
-                    ` · ${fmtEta(extras.total_bytes - extras.done_bytes, extras.bytes_per_sec)}`}
+                    `, ${fmtEta(extras.total_bytes - extras.done_bytes, extras.bytes_per_sec)}`}
                 </span>
               )}
             </div>

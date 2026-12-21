@@ -74,7 +74,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
   const play = () => {
     const player = usePlayer.getState();
     if (isCurrent) player.toggle();
-    else player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)} · ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
+    else player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)}, ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
   };
   const download = async () => {
     try {
@@ -102,9 +102,9 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
               {job.status === "running" && <Equalizer className="h-2.5" />}
               {statusLabel(job.status)}
             </Badge>
-            <span>{kindLabel(job.kind)}</span>
-            <span aria-hidden>·</span>
-            <span>{relTime(job.created)}</span>
+            <span>
+              {kindLabel(job.kind)}, {relTime(job.created)}
+            </span>
           </span>
         }
         action={
@@ -118,7 +118,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
           <div>
             <ProgressBar value={job.progress ?? 0} />
             <p className="mt-1.5 text-[12.5px] text-muted">
-              {job.step != null && job.steps != null && <span className="tabular">Step {job.step} of {job.steps} · </span>}
+              {job.step != null && job.steps != null && <span className="tabular">Step {job.step} of {job.steps}: </span>}
               {job.message ?? "Working…"}
             </p>
           </div>
