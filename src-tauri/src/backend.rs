@@ -28,6 +28,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use ts_rs::TS;
+
+use crate::error::{CommandError, CommandResult};
+
 use crate::supervise::{self, RestartBudget, PREFERRED_PORT};
 
 use serde::{Deserialize, Serialize};
@@ -100,10 +104,36 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// Where the Python that runs the voice engine comes from.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum RuntimeMode {
+    /// `FIREVOICE_BACKEND_PYTHON` names it.
+    Custom,
+    /// The runtime the app sets up from what it bundles.
+    Bundled,
+    /// A development build next to its source checkout (`backend/.venv`).
+    Dev,
+    /// None was found.
+    None,
+}
+
+impl std::fmt::Display for RuntimeMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RuntimeMode::Custom => "custom",
+            RuntimeMode::Bundled => "bundled",
+            RuntimeMode::Dev => "dev",
+            RuntimeMode::None => "none",
+        })
+    }
+}
+
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
 pub struct BackendInfo {
-    /// "custom" (FIREVOICE_BACKEND_PYTHON), "bundled", "dev" (sibling checkout) or "none"
-    mode: String,
+    mode: RuntimeMode,
     python: Option<String>,
     /// The Python exists and, for the bundled runtime, matches the bundled version (the server can start).
     ready: bool,
@@ -131,30 +161,74 @@ pub struct BackendInfo {
     cpu_only: bool,
 }
 
-#[derive(Serialize, Clone, Debug)]
-struct SetupEvent {
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum StepStatus {
+    Running,
+    Done,
+    Failed,
+}
+
+/// One step of the first setup (the `backend-setup` event).
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
+pub struct SetupEvent {
     step: u32,
     steps: u32,
     message: String,
-    status: String, // running | done | failed
+    status: StepStatus,
     error: Option<String>,
 }
 
-/// One thing the background setup fetches or does.
-#[derive(Serialize, Clone, Debug)]
-struct ExtrasItem {
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ItemState {
+    Waiting,
+    Active,
+    Done,
+}
+
+/// One thing the background setup fetches or does. Ids: "wheel:torch", "wheel:torchaudio", "libs", "check".
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
+pub struct ExtrasItem {
     id: String,
     label: String,
     done: u64,
     total: u64,
-    state: String, // waiting | active | done
+    state: ItemState,
 }
 
-/// The background setup, as the UI shows it.
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ExtrasStatus {
+    /// Not started in this run of the app.
+    #[default]
+    Idle,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ExtrasStage {
+    Download,
+    Install,
+    Check,
+}
+
+/// The background half of the setup (torch and the voice libraries), as the UI shows it (the `backend-extras` event).
+#[derive(Serialize, TS, Clone, Debug, Default)]
+#[ts(export, rename = "ExtrasState")]
 pub struct Extras {
-    status: String, // idle | running | done | failed
-    stage: String,  // download | install | check
+    status: ExtrasStatus,
+    /// None before it starts.
+    stage: Option<ExtrasStage>,
     message: String,
     error: Option<String>,
     items: Vec<ExtrasItem>,
@@ -257,27 +331,27 @@ fn dev_python() -> Option<PathBuf> {
 }
 
 /// (mode, python, ready, full_ready)
-fn resolve(app: &AppHandle) -> (String, Option<PathBuf>, bool, bool) {
+fn resolve(app: &AppHandle) -> (RuntimeMode, Option<PathBuf>, bool, bool) {
     if let Ok(p) = std::env::var("FIREVOICE_BACKEND_PYTHON") {
         let p = PathBuf::from(p);
         let ok = p.exists();
-        return ("custom".into(), Some(p), ok, ok);
+        return (RuntimeMode::Custom, Some(p), ok, ok);
     }
     // `tauri dev` copies the staged resources too: in a debug build the source checkout wins, unless
     // FIREVOICE_DESKTOP_BUNDLED=1 asks to exercise the bundled runtime.
     let prefer_bundled = std::env::var("FIREVOICE_DESKTOP_BUNDLED").is_ok_and(|v| v == "1");
     if !prefer_bundled {
         if let Some(p) = dev_python() {
-            return ("dev".into(), Some(p), true, true);
+            return (RuntimeMode::Dev, Some(p), true, true);
         }
     }
     if let Some(r) = recipe(app) {
         let py = venv_python(&runtime_dir(app).join("venv"));
         let inst = installed(app).filter(|i| i.version == r.version && i.wheel == r.wheel);
         let ok = py.exists() && inst.is_some();
-        return ("bundled".into(), Some(py), ok, ok && inst.is_some_and(|i| i.full));
+        return (RuntimeMode::Bundled, Some(py), ok, ok && inst.is_some_and(|i| i.full));
     }
-    ("none".into(), None, false, false)
+    (RuntimeMode::None, None, false, false)
 }
 
 /// Whether the process is still running. A process that ended stays in place until the watcher (`watch`) takes it,
@@ -325,7 +399,7 @@ pub fn backend_info(app: AppHandle, st: State<Backend>) -> BackendInfo {
 }
 
 #[tauri::command]
-pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> Result<BackendInfo, String> {
+pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> CommandResult<BackendInfo> {
     {
         let _deciding = lock(&st.spawning);
         if !alive(&mut lock(&st.child)) {
@@ -345,7 +419,7 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
     let (mode, python, ready, _) = resolve(app);
     let python = python.ok_or("FireVoice's voice engine is not set up on this computer yet. Restart FireVoice to set it up.")?;
     if !ready {
-        return Err(if mode == "bundled" {
+        return Err(if mode == RuntimeMode::Bundled {
             "FireVoice's voice engine is not set up yet, or this version of the app needs it updated.".into()
         } else {
             log::warn!("backend python missing: {}", python.display());
@@ -381,7 +455,7 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::from(f))
         .stderr(Stdio::from(err));
-    if mode == "bundled" {
+    if mode == RuntimeMode::Bundled {
         // the bundled runtime must not pick up a user's PYTHONPATH or PYTHONHOME
         cmd.env_remove("PYTHONPATH").env_remove("PYTHONHOME");
         // engine installs use the torch wheels the app downloaded instead of fetching them again
@@ -543,8 +617,8 @@ pub fn backend_logs(app: AppHandle, lines: Option<usize>) -> String {
     all[all.len().saturating_sub(n)..].join("\n")
 }
 
-fn emit(app: &AppHandle, step: u32, steps: u32, message: &str, status: &str, error: Option<String>) {
-    let _ = app.emit("backend-setup", SetupEvent { step, steps, message: message.into(), status: status.into(), error });
+fn emit(app: &AppHandle, step: u32, steps: u32, message: &str, status: StepStatus, error: Option<String>) {
+    let _ = app.emit("backend-setup", SetupEvent { step, steps, message: message.into(), status, error });
 }
 
 type OnLine = Arc<dyn Fn(&str) + Send + Sync>;
@@ -634,7 +708,7 @@ fn step_lines(app: &AppHandle, step: u32, steps: u32, label: &str) -> OnLine {
             return;
         }
         let short: String = line.chars().take(110).collect();
-        emit(&app, step, steps, &format!("{label}: {short}"), "running", None);
+        emit(&app, step, steps, &format!("{label}: {short}"), StepStatus::Running, None);
     })
 }
 
@@ -721,9 +795,9 @@ fn setup_steps(app: &AppHandle, r: &Recipe, res: &Path) -> Result<(), String> {
         return setup_all_at_once(app, r, res, &rt, &log, &py, &wheel);
     };
     let steps = if was_full { 4 } else { 3 };
-    emit(app, 0, steps, "Getting the runtime FireVoice needs", "running", None);
+    emit(app, 0, steps, "Getting the runtime FireVoice needs", StepStatus::Running, None);
     run_logged(app, &log, "Runtime", &mut uv_cmd(res, &rt, &["venv", "--allow-existing", "--python", &r.python, &venv.display().to_string()]), step_lines(app, 0, steps, "Runtime"))?;
-    emit(app, 1, steps, "Installing FireVoice", "running", None);
+    emit(app, 1, steps, "Installing FireVoice", StepStatus::Running, None);
     let spec = format!("{}[{}]", wheel.display(), r.core_extras.join(","));
     run_logged(
         app,
@@ -734,11 +808,11 @@ fn setup_steps(app: &AppHandle, r: &Recipe, res: &Path) -> Result<(), String> {
     )?;
     let mut k = 2;
     if was_full {
-        emit(app, k, steps, "Updating the voice libraries", "running", None);
+        emit(app, k, steps, "Updating the voice libraries", StepStatus::Running, None);
         run_logged(app, &log, "Voice libraries", &mut install_all_cmd(app, r, res, &rt, &py, &lock_file)?, step_lines(app, k, steps, "Voice libraries"))?;
         k += 1;
     }
-    emit(app, k, steps, "Checking that everything works", "running", None);
+    emit(app, k, steps, "Checking that everything works", StepStatus::Running, None);
     let mut check = Command::new(&py);
     let probe = if was_full { "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())" } else { "import firevoice, firevoice.server; print('firevoice', firevoice.__version__)" };
     check.args(["-X", "utf8", "-c", probe]);
@@ -752,11 +826,11 @@ fn setup_all_at_once(app: &AppHandle, r: &Recipe, res: &Path, rt: &Path, log: &P
     let torch = [format!("torch=={}", r.torch), format!("torchaudio=={}", r.torch)];
     let steps = 4;
     let pyarg = py.display().to_string();
-    emit(app, 0, steps, "Getting the runtime FireVoice needs", "running", None);
+    emit(app, 0, steps, "Getting the runtime FireVoice needs", StepStatus::Running, None);
     run_logged(app, log, "Runtime", &mut uv_cmd(res, rt, &["venv", "--allow-existing", "--python", &r.python, &venv.display().to_string()]), step_lines(app, 0, steps, "Runtime"))?;
-    emit(app, 1, steps, "Installing GPU support (about 3 GB the first time)", "running", None);
+    emit(app, 1, steps, "Installing GPU support (about 3 GB the first time)", StepStatus::Running, None);
     run_logged(app, log, "GPU support", &mut uv_cmd(res, rt, &["pip", "install", "--python", &pyarg, &torch[0], &torch[1], "--index-url", &r.torch_index]), step_lines(app, 1, steps, "GPU support"))?;
-    emit(app, 2, steps, "Installing FireVoice's voice engine", "running", None);
+    emit(app, 2, steps, "Installing FireVoice's voice engine", StepStatus::Running, None);
     let spec = format!("{}[{}]", wheel.display(), r.extras.join(","));
     let overrides = rt.join("overrides.txt");
     fs::write(&overrides, r.overrides.join("\n")).map_err(|e| e.to_string())?;
@@ -775,7 +849,7 @@ fn setup_all_at_once(app: &AppHandle, r: &Recipe, res: &Path, rt: &Path, log: &P
         ),
         step_lines(app, 2, steps, "FireVoice"),
     )?;
-    emit(app, 3, steps, "Checking that everything works", "running", None);
+    emit(app, 3, steps, "Checking that everything works", StepStatus::Running, None);
     let mut check = Command::new(py);
     check.args(["-X", "utf8", "-c", "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())"]);
     run_logged(app, log, "Check", &mut check, step_lines(app, 3, steps, "Check"))?;
@@ -798,7 +872,7 @@ impl Drop for SetupGuard {
             if !self.reported {
                 log::error!("background setup stopped unexpectedly");
                 extras_update(&self.app, true, |x| {
-                    x.status = "failed".into();
+                    x.status = ExtrasStatus::Failed;
                     x.error = Some("Setup stopped unexpectedly. Please try again.".into());
                 });
             }
@@ -806,7 +880,7 @@ impl Drop for SetupGuard {
             *lock(&st.setup_running) = false;
             if !self.reported {
                 log::error!("backend setup stopped unexpectedly");
-                emit(&self.app, 0, 4, "Setup failed", "failed", Some("Setup stopped unexpectedly. Please try again.".into()));
+                emit(&self.app, 0, 4, "Setup failed", StepStatus::Failed, Some("Setup stopped unexpectedly. Please try again.".into()));
             }
         }
     }
@@ -814,17 +888,17 @@ impl Drop for SetupGuard {
 
 /// Build (or update) the core of the bundled runtime in the background. Progress arrives as `backend-setup` events.
 #[tauri::command]
-pub fn backend_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
+pub fn backend_setup(app: AppHandle, st: State<Backend>) -> CommandResult<()> {
     const NO_BUNDLE: &str = "This copy of FireVoice does not include its voice engine, so it cannot be set up from here. Please reinstall FireVoice.";
-    let r = recipe(&app).ok_or(NO_BUNDLE)?;
-    let res = resources_dir(&app).ok_or(NO_BUNDLE)?;
+    let r = recipe(&app).ok_or(CommandError::unsupported(NO_BUNDLE))?;
+    let res = resources_dir(&app).ok_or(CommandError::unsupported(NO_BUNDLE))?;
     if *lock(&st.extras_running) {
-        return Err("FireVoice is still finishing its setup in the background. Try again when it is done.".into());
+        return Err(CommandError::busy("FireVoice is still finishing its setup in the background. Try again when it is done."));
     }
     {
         let mut running = lock(&st.setup_running);
         if *running {
-            return Err("Setup is already running.".into());
+            return Err(CommandError::busy("Setup is already running."));
         }
         *running = true;
     }
@@ -836,16 +910,16 @@ pub fn backend_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
         guard.reported = true;
         drop(guard); // clears setup_running before the result goes out
         match result {
-            Ok(()) => emit(&app2, 4, 4, "FireVoice is ready", "done", None),
+            Ok(()) => emit(&app2, 4, 4, "FireVoice is ready", StepStatus::Done, None),
             Err(e) => {
                 log::error!("backend setup failed: {e}");
-                emit(&app2, 0, 4, "Setup failed", "failed", Some(e));
+                emit(&app2, 0, 4, "Setup failed", StepStatus::Failed, Some(e));
             }
         }
     });
     if let Err(e) = spawned {
         // the closure (and its guard) was dropped without running, which already cleared the flag
-        return Err(format!("Could not start setup ({e})."));
+        return Err(format!("Could not start setup ({e}).").into());
     }
     Ok(())
 }
@@ -876,13 +950,13 @@ fn extras_update(app: &AppHandle, force: bool, f: impl FnOnce(&mut Extras)) {
         _ => {}
     }
     let dl_frac = if total > 0 { done as f64 / total as f64 } else { 0.0 };
-    x.progress = match x.stage.as_str() {
-        "download" => W_DOWNLOAD * dl_frac,
-        "install" => W_DOWNLOAD + W_INSTALL * x.install,
-        "check" => W_DOWNLOAD + W_INSTALL,
-        _ => x.progress,
+    x.progress = match x.stage {
+        Some(ExtrasStage::Download) => W_DOWNLOAD * dl_frac,
+        Some(ExtrasStage::Install) => W_DOWNLOAD + W_INSTALL * x.install,
+        Some(ExtrasStage::Check) => W_DOWNLOAD + W_INSTALL,
+        None => x.progress,
     };
-    if x.status == "done" {
+    if x.status == ExtrasStatus::Done {
         x.progress = 1.0;
     }
     if force || x.emitted.is_none_or(|t| now.duration_since(t).as_millis() >= 160) {
@@ -892,7 +966,7 @@ fn extras_update(app: &AppHandle, force: bool, f: impl FnOnce(&mut Extras)) {
 }
 
 fn item(id: &str, label: &str, total: u64) -> ExtrasItem {
-    ExtrasItem { id: id.into(), label: label.into(), done: 0, total, state: "waiting".into() }
+    ExtrasItem { id: id.into(), label: label.into(), done: 0, total, state: ItemState::Waiting }
 }
 
 fn wheel_label(name: &str) -> String {
@@ -954,14 +1028,14 @@ fn on_download_line(app: &AppHandle, line: &str, problem: &Mutex<Option<String>>
                 if total > 0 {
                     i.total = total;
                 }
-                i.state = "active".into();
+                i.state = ItemState::Active;
             });
             x.message = format!("Downloading {}", wheel_label(&name));
         }),
         Some("done") => extras_update(app, true, |x| {
             set_item(x, &format!("wheel:{name}"), |i| {
                 i.done = i.total;
-                i.state = "done".into();
+                i.state = ItemState::Done;
             });
         }),
         _ => {}
@@ -981,7 +1055,7 @@ fn on_install_line(app: &AppHandle, line: &str) {
             x.pending.insert(name.to_string(), size);
             set_item(x, "libs", |i| {
                 i.total += size;
-                i.state = "active".into();
+                i.state = ItemState::Active;
             });
             x.message = format!("Downloading {name}");
         } else if let Some(name) = l.strip_prefix("Downloaded ") {
@@ -1002,7 +1076,7 @@ fn on_install_line(app: &AppHandle, line: &str) {
             x.install = 1.0;
             set_item(x, "libs", |i| {
                 i.done = i.total;
-                i.state = "done".into();
+                i.state = ItemState::Done;
             });
             x.message = "Installed".into();
         } else if !l.starts_with("@@") && !l.starts_with('+') && !l.starts_with('-') && !l.starts_with("Using ") {
@@ -1021,7 +1095,7 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
 
     // 1. torch and torchaudio, with exact progress; if this fails, uv downloads them in step 2 instead
     extras_update(app, true, |x| {
-        x.stage = "download".into();
+        x.stage = Some(ExtrasStage::Download);
         x.message = "Getting ready to download GPU support".into();
     });
     let script = rt.join("fetch_wheels.py");
@@ -1044,33 +1118,33 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
         }
         log::warn!("the app's own torch download failed, uv downloads it instead: {e}");
         extras_update(app, true, |x| {
-            for i in x.items.iter_mut().filter(|i| i.id.starts_with("wheel:") && i.state != "done") {
-                i.state = "waiting".into();
+            for i in x.items.iter_mut().filter(|i| i.id.starts_with("wheel:") && i.state != ItemState::Done) {
+                i.state = ItemState::Waiting;
             }
         });
     }
 
     // 2. everything else the runtime needs (only adds packages: every version was pinned at build time)
     extras_update(app, true, |x| {
-        x.stage = "install".into();
+        x.stage = Some(ExtrasStage::Install);
         x.install = 0.0;
         x.message = "Installing the voice libraries".into();
-        set_item(x, "libs", |i| i.state = "active".into());
+        set_item(x, "libs", |i| i.state = ItemState::Active);
     });
     let a = app.clone();
     run_logged(app, &log, "Voice libraries", &mut install_all_cmd(app, r, res, &rt, &py, lock_file)?, Arc::new(move |l: &str| on_install_line(&a, l)))?;
     extras_update(app, true, |x| {
         for i in x.items.iter_mut().filter(|i| i.id != "check") {
             i.done = i.total;
-            i.state = "done".into();
+            i.state = ItemState::Done;
         }
     });
 
     // 3. it all loads
     extras_update(app, true, |x| {
-        x.stage = "check".into();
+        x.stage = Some(ExtrasStage::Check);
         x.message = "Checking that everything works".into();
-        set_item(x, "check", |i| i.state = "active".into());
+        set_item(x, "check", |i| i.state = ItemState::Active);
     });
     let mut check = Command::new(&py);
     check.args(["-X", "utf8", "-c", "import firevoice, torch, torchaudio; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"]);
@@ -1081,22 +1155,22 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
 /// The background half of the setup: torch and the rest, while the server already runs. Progress arrives as
 /// `backend-extras` events. Does nothing when everything is already installed.
 #[tauri::command]
-pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
+pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> CommandResult<()> {
     let (mode, _, ready, full_ready) = resolve(&app);
-    if mode != "bundled" || full_ready {
+    if mode != RuntimeMode::Bundled || full_ready {
         extras_update(&app, true, |x| {
-            x.status = "done".into();
+            x.status = ExtrasStatus::Done;
         });
         return Ok(());
     }
     if !ready {
         return Err("FireVoice's voice engine is not set up yet.".into());
     }
-    let r = recipe(&app).ok_or("This copy of FireVoice does not include its voice engine.")?;
-    let res = resources_dir(&app).ok_or("This copy of FireVoice does not include its voice engine.")?;
-    let lock_file = constraints(&r, &res).ok_or("This copy of FireVoice has no list of the packages it needs.")?;
+    let r = recipe(&app).ok_or(CommandError::unsupported("This copy of FireVoice does not include its voice engine."))?;
+    let res = resources_dir(&app).ok_or(CommandError::unsupported("This copy of FireVoice does not include its voice engine."))?;
+    let lock_file = constraints(&r, &res).ok_or(CommandError::unsupported("This copy of FireVoice has no list of the packages it needs."))?;
     if *lock(&st.setup_running) {
-        return Err("Setup is already running.".into());
+        return Err(CommandError::busy("Setup is already running."));
     }
     {
         let mut running = lock(&st.extras_running);
@@ -1107,8 +1181,8 @@ pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), St
     }
     extras_update(&app, true, |x| {
         *x = Extras {
-            status: "running".into(),
-            stage: "download".into(),
+            status: ExtrasStatus::Running,
+            stage: Some(ExtrasStage::Download),
             message: "Starting…".into(),
             items: vec![
                 item("wheel:torch", &wheel_label("torch"), 0),
@@ -1126,24 +1200,24 @@ pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), St
         drop(guard);
         match result {
             Ok(()) => extras_update(&app2, true, |x| {
-                x.status = "done".into();
+                x.status = ExtrasStatus::Done;
                 x.message = "Everything is installed".into();
                 for i in x.items.iter_mut() {
                     i.done = i.total;
-                    i.state = "done".into();
+                    i.state = ItemState::Done;
                 }
             }),
             Err(e) => {
                 log::error!("background setup failed: {e}");
                 extras_update(&app2, true, |x| {
-                    x.status = "failed".into();
+                    x.status = ExtrasStatus::Failed;
                     x.error = Some(e);
                 });
             }
         }
     });
     if let Err(e) = spawned {
-        return Err(format!("Could not start setup ({e})."));
+        return Err(format!("Could not start setup ({e}).").into());
     }
     Ok(())
 }

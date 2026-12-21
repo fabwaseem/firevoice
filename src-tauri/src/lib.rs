@@ -3,6 +3,7 @@ mod backend;
 mod cloud;
 mod datafolders;
 mod dictation;
+mod error;
 mod supervise;
 mod system;
 mod updater;

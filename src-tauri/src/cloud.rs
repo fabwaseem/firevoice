@@ -12,6 +12,7 @@
 //! async runtime, and if the server is unreachable the events wait (up to 2,000, kept across restarts).
 
 use serde::{Deserialize, Serialize};
+use crate::error::{CommandError, CommandResult, ErrorKind};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -349,9 +350,10 @@ pub struct Failure {
     pub message: String,
 }
 
-impl From<Failure> for String {
-    fn from(f: Failure) -> String {
-        f.message
+/// Not reaching the server is `offline`; an answer that refuses is `server`.
+impl From<Failure> for CommandError {
+    fn from(f: Failure) -> CommandError {
+        CommandError::new(if f.status == 0 { ErrorKind::Offline } else { ErrorKind::Server }, f.message)
     }
 }
 
@@ -627,7 +629,7 @@ pub fn cloud_hello(app: AppHandle, info: Map<String, Value>) {
 
 /// The answer to "share usage?", from the first-launch question or the Settings switch.
 #[tauri::command]
-pub async fn cloud_consent(app: AppHandle, on: bool) -> Result<Value, String> {
+pub async fn cloud_consent(app: AppHandle, on: bool) -> CommandResult<Value> {
     let st = app.state::<Cloud>();
     let was_registered = {
         let mut s = lock(&st.saved);
@@ -663,7 +665,7 @@ pub fn cloud_error(app: AppHandle, message: String, stack: Option<String>) {
 
 /// Erase everything this install sent, and stop sharing.
 #[tauri::command]
-pub async fn cloud_erase(app: AppHandle) -> Result<Value, String> {
+pub async fn cloud_erase(app: AppHandle) -> CommandResult<Value> {
     let st = app.state::<Cloud>();
     if lock(&st.saved).token.is_some() {
         call(&app, reqwest::Method::DELETE, "/api/v1/installs/me", None).await?;
@@ -700,7 +702,7 @@ fn emit_login(app: &AppHandle, state: &str, message: Option<&str>) {
 /// Starts signing in: returns the code to show, opens the browser, and polls in the background until the person
 /// approves, declines, or ten minutes pass (the result arrives as a "cloud-login" event).
 #[tauri::command]
-pub async fn cloud_login_start(app: AppHandle) -> Result<Value, String> {
+pub async fn cloud_login_start(app: AppHandle) -> CommandResult<Value> {
     // linking the install to the account needs the install registered (only when sharing is on)
     if sharing(&app) {
         ensure_registered(&app).await;
@@ -717,7 +719,7 @@ pub async fn cloud_login_start(app: AppHandle) -> Result<Value, String> {
     let poll = r["pollToken"].as_str().unwrap_or_default().to_string();
     let valid = code.len() == 9 && code.chars().all(|c| c == '-' || c.is_ascii_alphanumeric());
     if !valid || poll.len() < 20 {
-        return Err("FireVoice's server gave an unexpected answer. Try again.".into());
+        return Err(CommandError::new(ErrorKind::Server, "FireVoice's server gave an unexpected answer. Try again."));
     }
     let expires = r["expiresIn"].as_u64().unwrap_or(600).min(900);
     // the address is built here from the known server, never taken from the answer
@@ -788,7 +790,7 @@ pub fn cloud_login_cancel(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn cloud_sign_out(app: AppHandle) -> Result<Value, String> {
+pub async fn cloud_sign_out(app: AppHandle) -> CommandResult<Value> {
     let _ = call(&app, reqwest::Method::POST, "/api/v1/auth/logout", None).await;
     {
         let st = app.state::<Cloud>();
@@ -803,7 +805,7 @@ pub async fn cloud_sign_out(app: AppHandle) -> Result<Value, String> {
 /// The account, fresh from the server (and whether it is still signed in: a password change or deletion on the
 /// website signs this app out).
 #[tauri::command]
-pub async fn cloud_me(app: AppHandle) -> Result<Value, String> {
+pub async fn cloud_me(app: AppHandle) -> CommandResult<Value> {
     if lock(&app.state::<Cloud>().saved).session.is_none() {
         return Ok(status_value(&app));
     }
@@ -826,20 +828,20 @@ pub async fn cloud_me(app: AppHandle) -> Result<Value, String> {
 
 /// Opens a page of the website in the browser (only this site's account and privacy pages).
 #[tauri::command]
-pub fn cloud_open(app: AppHandle, page: String) -> Result<(), String> {
+pub fn cloud_open(app: AppHandle, page: String) -> CommandResult<()> {
     let path = match page.as_str() {
         "account" => "/account",
         "privacy" => "/privacy",
         "signup" => "/signin?mode=signup",
-        _ => return Err("Unknown page.".into()),
+        _ => return Err(CommandError::invalid(format!("Unknown page: {page}."))),
     };
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(format!("{}{}", app.state::<Cloud>().base, path), None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_url(format!("{}{}", app.state::<Cloud>().base, path), None::<&str>).map_err(|e| CommandError::from(format!("Could not open the browser ({e}).")))
 }
 
 /// Feedback from the app: sent with this install (and the account, when signed in).
 #[tauri::command]
-pub async fn cloud_feedback(app: AppHandle, kind: String, message: String, email: Option<String>, rating: Option<u8>) -> Result<(), String> {
+pub async fn cloud_feedback(app: AppHandle, kind: String, message: String, email: Option<String>, rating: Option<u8>) -> CommandResult<()> {
     if sharing(&app) {
         ensure_registered(&app).await;
     }
@@ -850,18 +852,18 @@ pub async fn cloud_feedback(app: AppHandle, kind: String, message: String, email
 
 /// The plan: { licensing: false, plan: "free" } while FireVoice is free.
 #[tauri::command]
-pub async fn cloud_license(app: AppHandle) -> Result<Value, String> {
+pub async fn cloud_license(app: AppHandle) -> CommandResult<Value> {
     match call(&app, reqwest::Method::GET, "/api/v1/license", None).await {
         Ok(v) => Ok(v),
         Err(f) if f.status == 0 => Ok(json!({ "licensing": false, "plan": "free", "offline": true })),
-        Err(f) => Err(f.message),
+        Err(f) => Err(f.into()),
     }
 }
 
 #[tauri::command]
-pub async fn cloud_activate(app: AppHandle, key: String) -> Result<Value, String> {
+pub async fn cloud_activate(app: AppHandle, key: String) -> CommandResult<Value> {
     if !ensure_registered(&app).await {
-        return Err("Turn on usage sharing in Settings to activate a key on this computer.".into());
+        return Err(CommandError::new(ErrorKind::Unsupported, "Turn on usage sharing in Settings to activate a key on this computer."));
     }
     Ok(call(&app, reqwest::Method::POST, "/api/v1/license/activate", Some(json!({ "key": key }))).await?)
 }

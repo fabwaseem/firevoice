@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { backend, inTauri, localPort, type BackendInfo, type ExtrasState, type SetupEvent } from "@/lib/backend";
+import type { ErrorKind } from "@/lib/bindings/ErrorKind";
+import { ShellError } from "@/lib/ipc";
 import { useSettings } from "./settings";
+
+const kindOf = (e: unknown): ErrorKind | null => (e instanceof ShellError ? e.kind : null);
 
 type Phase = "idle" | "starting" | "needs-setup" | "needs-update" | "setting-up" | "failed";
 
@@ -9,6 +13,8 @@ interface BackendState {
   phase: Phase;
   setup: SetupEvent | null;
   error: string | null;
+  /** what sort of failure `error` is, when the shell said (`unsupported`: trying again cannot help) */
+  errorKind: ErrorKind | null;
   /** the background half of the setup (torch and the voice libraries), installed while the app is usable */
   extras: ExtrasState | null;
   /** start() has handed the process over (so a "not running" answer now means it exited) */
@@ -55,6 +61,7 @@ export const useBackend = create<BackendState>()((set, get) => ({
   phase: "idle",
   setup: null,
   error: null,
+  errorKind: null,
   extras: null,
   launched: false,
   stopRequested: false,
@@ -83,13 +90,13 @@ export const useBackend = create<BackendState>()((set, get) => ({
   },
   start: async () => {
     const port = localPort(useSettings.getState().serverUrl) ?? 8787;
-    set({ phase: "starting", error: null, launched: false, stopRequested: false });
+    set({ phase: "starting", error: null, errorKind: null, launched: false, stopRequested: false });
     try {
       // stays "starting" until /health answers (BackendManager watches that)
       const info = await backend.start(port);
       set({ info, launched: true });
     } catch (e) {
-      set({ phase: "failed", error: String(e) });
+      set({ phase: "failed", error: String(e), errorKind: kindOf(e) });
     }
   },
   stop: async () => {
@@ -102,11 +109,11 @@ export const useBackend = create<BackendState>()((set, get) => ({
   },
   runSetup: async () => {
     await listen(set, get);
-    set({ phase: "setting-up", error: null, setup: { step: 0, steps: 3, message: "Starting…", status: "running", error: null } });
+    set({ phase: "setting-up", error: null, errorKind: null, setup: { step: 0, steps: 3, message: "Starting…", status: "running", error: null } });
     try {
       await backend.setup();
     } catch (e) {
-      set({ phase: "failed", error: String(e) });
+      set({ phase: "failed", error: String(e), errorKind: kindOf(e) });
     }
   },
   finishSetup: async () => {
@@ -120,8 +127,8 @@ export const useBackend = create<BackendState>()((set, get) => ({
 }));
 
 const emptyExtras: ExtrasState = {
-  status: "",
-  stage: "",
+  status: "idle",
+  stage: null,
   message: "",
   error: null,
   items: [],

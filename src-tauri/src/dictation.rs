@@ -21,6 +21,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -33,8 +34,10 @@ const MIN_HOLD: Duration = Duration::from_millis(250);
 /// Nobody dictates this long without a break: a forgotten session ends by itself.
 const MAX_SESSION: Duration = Duration::from_secs(15 * 60);
 
-#[derive(Deserialize, Serialize, Clone, Debug)]
+/// What the window sends with `dictation_configure`.
+#[derive(Deserialize, Serialize, TS, Clone, Debug)]
 #[serde(default)]
+#[ts(export, rename = "DictationShellConfig")]
 pub struct Config {
     pub enabled: bool,
     /// e.g. "Ctrl+Alt+Space"
@@ -65,6 +68,7 @@ pub struct Config {
     /// the first-dictation guide: the screen dims around the pill, with a word on what to do (until one has worked)
     pub spotlight: bool,
     /// more start options for the server, passed on as they are (the writing assistant: "polish", "styles")
+    #[ts(type = "Record<string, unknown>")]
     pub extra: serde_json::Value,
     pub server: String,
     pub token: String,
@@ -151,15 +155,30 @@ pub struct Dictation {
 /// A second tap this soon after a quick one is a double tap: hands-free dictation.
 const DOUBLE_TAP: Duration = Duration::from_millis(450);
 
-#[derive(Serialize, Clone, Debug)]
+/// Where a dictation is.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "DictationPhase")]
+pub enum Phase {
+    Idle,
+    Starting,
+    Listening,
+    Finishing,
+    Error,
+}
+
+/// The `dictation` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationStateEvent")]
 struct StateEvent {
-    /// idle | starting | listening | finishing | error
-    state: &'static str,
+    state: Phase,
     message: Option<String>,
     mode: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// The `dictation-text` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationTextEvent")]
 struct TextEvent {
     /// everything that is final so far
     text: String,
@@ -167,7 +186,9 @@ struct TextEvent {
     tentative: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// The `dictation-result` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationResultEvent")]
 struct ResultEvent {
     text: String,
     seconds: f64,
@@ -175,7 +196,8 @@ struct ResultEvent {
     mode: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationStatus")]
 pub struct Status {
     enabled: bool,
     hotkey: String,
@@ -188,7 +210,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn emit_state(app: &AppHandle, state: &'static str, message: Option<String>) {
+fn emit_state(app: &AppHandle, state: Phase, message: Option<String>) {
     let st = app.state::<Dictation>();
     let command = lock(&st.session).as_ref().is_some_and(|s| s.command);
     let mode = if command { "command".to_string() } else { lock(&st.config).mode.clone() };
@@ -198,7 +220,8 @@ fn emit_state(app: &AppHandle, state: &'static str, message: Option<String>) {
 // ---------------------------------------------------------------------------------------------- overlay window
 
 /// Where the spotlight's centre is, in the spotlight window's own (CSS) pixels.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, TS, Clone)]
+#[ts(export, rename = "SpotlightPosition")]
 struct Spot {
     x: f64,
     y: f64,
@@ -508,7 +531,7 @@ fn rescue(app: &AppHandle, text: &str, why: &str) {
         "FireVoice could not type into this program. Your text is in the dictation history."
     };
     show_overlay(app, false);
-    emit_state(app, "error", Some(msg.into()));
+    emit_state(app, Phase::Error, Some(msg.into()));
     hide_overlay_later(app, Duration::from_millis(4500));
 }
 
@@ -744,7 +767,7 @@ async fn run(
 
     // a command's result replaces the selection in one go, so it is always pasted
     let typist = Typist::start(app, cfg.insert == "paste" || command);
-    emit_state(app, "listening", None);
+    emit_state(app, Phase::Listening, None);
     let mut ticker = tokio::time::interval(Duration::from_millis(33));
     let t0 = Instant::now();
     let mut stopping: Option<Instant> = None;
@@ -830,7 +853,7 @@ async fn run(
                             };
                             tx.send(Message::Text(stop_msg.into())).await.map_err(|_| engine_down.to_string())?;
                             stopping = Some(Instant::now());
-                            emit_state(app, "finishing", None);
+                            emit_state(app, Phase::Finishing, None);
                         }
                     }
                     Some(since) if since.elapsed() > Duration::from_secs(20) => {
@@ -865,7 +888,7 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
     // which program the words go to: read before the overlay appears (it never takes the focus, but be sure)
     let target = foreground_app().unwrap_or_default();
     show_overlay(app, cfg.spotlight && !command);
-    emit_state(app, "starting", None);
+    emit_state(app, Phase::Starting, None);
     let app = app.clone();
     // for usage statistics: which program (its name, not the window title), how it started, how long; never the words
     let (program, by_wake, began) = (target.0.clone(), handoff.is_some(), Instant::now());
@@ -903,17 +926,17 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
         match result {
             Ok(Some(r)) => {
                 let _ = app.emit("dictation-result", r);
-                emit_state(&app, "idle", None);
+                emit_state(&app, Phase::Idle, None);
                 // the pill turns into a green tick and fades (about a second), then the window goes
                 hide_overlay_later(&app, Duration::from_millis(1150));
             }
             Ok(None) => {
-                emit_state(&app, "idle", None);
+                emit_state(&app, Phase::Idle, None);
                 hide_overlay_later(&app, Duration::from_millis(250));
             }
             Err(e) => {
                 log::warn!("dictation ended with an error: {e}");
-                emit_state(&app, "error", Some(e));
+                emit_state(&app, Phase::Error, Some(e));
                 hide_overlay_later(&app, Duration::from_millis(3200));
             }
         }

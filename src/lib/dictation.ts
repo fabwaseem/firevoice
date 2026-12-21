@@ -1,34 +1,15 @@
 /** Dictation (Tauri only): the desktop shell listens for the hotkey, reads the microphone and types the text
  * (src-tauri/src/dictation.rs). This is the web side's view of it: commands, events and key names. */
-import type { DictationConfig, DictationPhase } from "@/stores/dictation";
+import type { DictationConfig } from "@/stores/dictation";
+import type { DictationShellConfig } from "./bindings/DictationShellConfig";
+import type { DictationStatus } from "./bindings/DictationStatus";
+import { invoke as call, listen, type ShellEvents } from "./ipc";
 
-export interface DictationStatus {
-  enabled: boolean;
-  hotkey: string;
-  hotkey_error: string | null;
-  active: boolean;
-}
-
-export interface DictationStateEvent {
-  state: DictationPhase;
-  message: string | null;
-  mode: string;
-}
-export interface DictationTextEvent {
-  text: string;
-  tentative: string;
-}
-export interface DictationResultEvent {
-  text: string;
-  seconds: number;
-  language: string | null;
-  mode: string;
-}
-
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
+export type { DictationStatus } from "./bindings/DictationStatus";
+export type { DictationStateEvent } from "./bindings/DictationStateEvent";
+export type { DictationTextEvent } from "./bindings/DictationTextEvent";
+export type { DictationResultEvent } from "./bindings/DictationResultEvent";
+export type { SpotlightPosition } from "./bindings/SpotlightPosition";
 
 /** The languages this computer is set up for (Windows' language list), as base codes: ["en", "ur"]. */
 export function systemLanguages(): string[] {
@@ -41,42 +22,41 @@ export function systemLanguages(): string[] {
 }
 
 export const dictation = {
-  configure: (config: DictationConfig, server: string, token: string) =>
-    call<DictationStatus>("dictation_configure", {
-      config: {
-        enabled: config.enabled,
-        hotkey: config.hotkey,
-        activation: config.activation,
-        mode: config.mode,
-        language: config.language,
-        insert: config.insert,
-        commands: config.commands,
-        fillers: config.fillers,
-        keyterms: config.keyterms,
-        mic: config.mic,
-        keep_in_tray: config.keepInTray,
-        wake: config.wake,
-        boost_quiet: config.boostQuiet,
-        history: config.history,
-        command_hotkey: config.commandHotkey,
-        // the first-dictation guide, until one dictation has gone in
-        spotlight: !config.spotlightDone,
-        // passed on to the server as they are
-        // the computer's own language list: a hint for automatic language when no languages are listed
-        extra: { polish: config.polish, styles: config.styles, languages: config.languages, language_hints: systemLanguages(), translate_to: config.translateTo || null },
-        server,
-        token,
-      },
-    }),
+  configure: (config: DictationConfig, server: string, token: string) => {
+    const shell: DictationShellConfig = {
+      enabled: config.enabled,
+      hotkey: config.hotkey,
+      activation: config.activation,
+      mode: config.mode,
+      language: config.language,
+      insert: config.insert,
+      commands: config.commands,
+      fillers: config.fillers,
+      keyterms: config.keyterms,
+      mic: config.mic,
+      keep_in_tray: config.keepInTray,
+      wake: config.wake,
+      boost_quiet: config.boostQuiet,
+      history: config.history,
+      command_hotkey: config.commandHotkey,
+      // the first-dictation guide, until one dictation has gone in
+      spotlight: !config.spotlightDone,
+      // passed on to the server as they are
+      // the computer's own language list: a hint for automatic language when no languages are listed
+      extra: { polish: config.polish, styles: config.styles, languages: config.languages, language_hints: systemLanguages(), translate_to: config.translateTo || null },
+      server,
+      token,
+    };
+    return call<DictationStatus>("dictation_configure", { config: shell });
+  },
   toggle: () => call<void>("dictation_toggle"),
   cancel: () => call<void>("dictation_cancel"),
   mics: () => call<string[]>("dictation_mics"),
 };
 
 /** Listen to one of the shell's dictation events; -> a function that stops listening. */
-export async function onDictation<T>(event: "dictation" | "dictation-level" | "dictation-text" | "dictation-result" | "spotlight", fn: (payload: T) => void) {
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<T>(event, (e) => fn(e.payload));
+export function onDictation<E extends "dictation" | "dictation-level" | "dictation-text" | "dictation-result" | "spotlight">(event: E, fn: (payload: ShellEvents[E]) => void) {
+  return listen(event, fn);
 }
 
 const MODIFIER_CODES = new Set(["ControlLeft", "ControlRight", "AltLeft", "AltRight", "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight"]);

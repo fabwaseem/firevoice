@@ -11,6 +11,7 @@
 //! hardware has, with a note when a value was clamped).
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::hardware::{Gpu, GpuKind, GpuVendor, HardwareReport, OsFamily};
 
@@ -18,7 +19,8 @@ const GB: u64 = 1 << 30;
 
 /// Which compute devices FireVoice's engines can run on. A device is turned on here only once an engine has been run
 /// on it and measured.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 pub struct EngineSupport {
     /// NVIDIA cards through CUDA.
     pub cuda: bool,
@@ -31,7 +33,8 @@ impl EngineSupport {
     pub const CURRENT: EngineSupport = EngineSupport { cuda: true, mps: false };
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[ts(export, rename = "ProfileMode")]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     #[default]
@@ -42,7 +45,8 @@ pub enum Mode {
     Custom,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum Tier {
     Low,
@@ -50,7 +54,8 @@ pub enum Tier {
     High,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum Device {
     Cuda,
@@ -59,7 +64,8 @@ pub enum Device {
 }
 
 /// Which build of PyTorch the runtime installs.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum TorchBuild {
     /// The CUDA build (several GB).
@@ -70,7 +76,8 @@ pub enum TorchBuild {
     Standard,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Limits {
     /// Threads an engine may use on the processor.
     pub cpu_threads: u32,
@@ -86,7 +93,8 @@ pub struct Limits {
 }
 
 /// The limits a person set by hand (`Mode::Custom`). Anything left out keeps its automatic value.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
 pub struct CustomLimits {
     pub device: Option<Device>,
     pub cpu_threads: Option<u32>,
@@ -95,7 +103,8 @@ pub struct CustomLimits {
     pub prefer_quantized: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Profile {
     pub mode: Mode,
     /// The tier FireVoice works at (after the mode).

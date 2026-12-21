@@ -40,10 +40,7 @@ export interface License {
   license?: { last4: string; plan: string; expiresAt: string | null; seats: number } | null;
 }
 
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
+import { invoke as call } from "@/lib/ipc";
 
 export const cloud = {
   status: () => call<CloudStatus>("cloud_status"),

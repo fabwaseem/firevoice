@@ -30,11 +30,13 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// Bumped when a field changes meaning or goes away (new optional fields do not bump it).
 pub const SCHEMA: u32 = 1;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct HardwareReport {
     pub schema: u32,
     pub os: Os,
@@ -49,7 +51,8 @@ pub struct HardwareReport {
     pub notes: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum OsFamily {
     Windows,
@@ -58,7 +61,8 @@ pub enum OsFamily {
     Other,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Os {
     pub family: OsFamily,
     /// "Windows 11 Pro", "Ubuntu 24.04.1 LTS", "macOS 15.2"
@@ -69,7 +73,8 @@ pub struct Os {
     pub arch: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Cpu {
     pub brand: String,
     pub vendor: String,
@@ -80,13 +85,15 @@ pub struct Cpu {
     pub features: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Memory {
     pub total_bytes: u64,
     pub available_bytes: u64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum GpuVendor {
     Nvidia,
@@ -97,7 +104,8 @@ pub enum GpuVendor {
     Other,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum GpuKind {
     /// Its own memory.
@@ -111,7 +119,8 @@ pub enum GpuKind {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Gpu {
     pub name: String,
     pub vendor: GpuVendor,
@@ -131,7 +140,8 @@ pub struct Gpu {
     pub sources: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, TS, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
 #[serde(rename_all = "lowercase")]
 pub enum Availability {
     Available,
@@ -140,7 +150,8 @@ pub enum Availability {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export, rename = "AccelBackend")]
 pub struct Backend {
     pub state: Availability,
     pub version: Option<String>,
@@ -154,7 +165,8 @@ impl Backend {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Acceleration {
     /// An NVIDIA card whose driver answers. `version` is the newest CUDA the driver supports.
     pub cuda: Backend,
@@ -168,7 +180,8 @@ pub struct Acceleration {
     pub directml: Backend,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, TS, Deserialize, Clone, Debug, PartialEq)]
+#[ts(export)]
 pub struct Volume {
     pub mount: String,
     pub total_bytes: u64,

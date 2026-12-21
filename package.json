@@ -11,7 +11,9 @@
     "typecheck": "tsc -b --noEmit",
     "tauri": "tauri",
     "setup:dev": "node scripts/dev-setup.mjs",
-    "version:show": "node scripts/version.mjs"
+    "version:show": "node scripts/version.mjs",
+    "bindings": "node scripts/bindings.mjs",
+    "bindings:check": "node scripts/bindings.mjs --check"
   },
   "dependencies": {
     "@fontsource-variable/urbanist": "^5.3.0",

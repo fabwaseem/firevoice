@@ -1,0 +1,6 @@
+# The TypeScript types of everything the shell sends to the window are generated from the Rust types (ts-rs):
+# `cargo test export_bindings` writes them to src/lib/bindings. See docs/modernization/06-typed-ipc.md.
+[env]
+TS_RS_EXPORT_DIR = { value = "../src/lib/bindings", relative = true }
+# Sizes in bytes stay plain numbers in TypeScript (exact up to 8 PB).
+TS_RS_LARGE_INT = "number"

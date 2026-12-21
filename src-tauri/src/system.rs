@@ -6,11 +6,15 @@ use std::time::Duration;
 use firevoice_core::hardware::{self, HardwareReport};
 use firevoice_core::profile::{self, CustomLimits, EngineSupport, Mode, Profile};
 use serde::Serialize;
+use ts_rs::TS;
+
+use crate::error::CommandResult;
 
 /// How long a report is reused. Free memory moves all the time, but nothing here decides on it to the second.
 const FRESH: Duration = Duration::from_secs(20);
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
 pub struct SystemOverview {
     hardware: HardwareReport,
     profile: Profile,
@@ -53,12 +57,12 @@ pub fn warm() {
 /// What this computer is and how FireVoice will use it. `refresh` reads the hardware again now (the free memory
 /// figures); `mode` and `custom` choose the performance mode (automatic when left out).
 #[tauri::command]
-pub async fn system_overview(refresh: Option<bool>, mode: Option<Mode>, custom: Option<CustomLimits>) -> Result<SystemOverview, String> {
+pub async fn system_overview(refresh: Option<bool>, mode: Option<Mode>, custom: Option<CustomLimits>) -> CommandResult<SystemOverview> {
     tauri::async_runtime::spawn_blocking(move || {
         let hardware = if refresh.unwrap_or(false) { hardware::cached(Duration::ZERO) } else { report() };
         let profile = profile::build(&hardware, &EngineSupport::CURRENT, mode.unwrap_or_default(), custom.as_ref());
         SystemOverview { hardware, profile }
     })
     .await
-    .map_err(|e| format!("FireVoice could not read this computer's hardware ({e})."))
+    .map_err(|e| format!("FireVoice could not read this computer's hardware ({e}).").into())
 }

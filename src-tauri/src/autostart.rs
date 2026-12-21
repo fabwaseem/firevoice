@@ -11,6 +11,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::error::{CommandError, CommandResult};
 use tauri::{AppHandle, Manager};
 
 /// The argument the startup entry passes: start in the tray, without showing the window.
@@ -21,7 +24,8 @@ struct Saved {
     enabled: Option<bool>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, TS, Clone)]
+#[ts(export, rename = "AutostartStatus")]
 pub struct Status {
     /// this system can start FireVoice at sign-in
     supported: bool,
@@ -90,9 +94,9 @@ pub fn autostart_status(app: AppHandle) -> Status {
 }
 
 #[tauri::command]
-pub fn autostart_set(app: AppHandle, enabled: bool) -> Result<Status, String> {
+pub fn autostart_set(app: AppHandle, enabled: bool) -> CommandResult<Status> {
     if !os::SUPPORTED {
-        return Err("Starting with the computer is not available on this system.".into());
+        return Err(CommandError::unsupported("Starting with the computer is not available on this system."));
     }
     save(&app, enabled);
     if !DEV {

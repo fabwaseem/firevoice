@@ -266,6 +266,8 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
   // a set-up engine that ended on its own (not a setup that failed): trying again only starts it
   const crashed = !!info?.ready && !!info.last_exit && !info.setup_running;
   const retry = () => (crashed || (info?.ready && !updating) ? useBackend.getState().start() : useBackend.getState().runSetup());
+  // this copy of FireVoice cannot set up its engine at all (it was built without it): trying again cannot help
+  const hopeless = useBackend((s) => s.errorKind) === "unsupported";
 
   if (phase === "failed") {
     return (
@@ -274,6 +276,11 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
           // the engine was set up and ran, then kept ending: FireVoice started it again a few times before stopping
           <StepHeader eyebrow="Voice engine" title="FireVoice's voice engine keeps stopping">
             FireVoice started it again {info?.restarts ? `${info.restarts} ${info.restarts === 1 ? "time" : "times"}` : "by itself"}, and it stopped each time. Nothing is lost: the log usually says why, and Try again starts it once more.
+          </StepHeader>
+        ) : hopeless ? (
+          // this build cannot set the engine up (it was made without it): only installing FireVoice again helps
+          <StepHeader eyebrow="Set up" title="This copy of FireVoice cannot set up its voice engine">
+            Installing FireVoice again from its download page puts the missing part back.
           </StepHeader>
         ) : (
           <StepHeader eyebrow="Set up" title="Something stopped the setup">
@@ -285,9 +292,11 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
           <span className="break-words">{error || "The setup did not finish."}</span>
         </div>
         <StepActions>
-          <Button variant="primary" size="lg" leading={<RotateCw className="size-4" />} onClick={() => void retry()}>
-            Try again
-          </Button>
+          {!hopeless && (
+            <Button variant="primary" size="lg" leading={<RotateCw className="size-4" />} onClick={() => void retry()}>
+              Try again
+            </Button>
+          )}
           <Button variant="ghost" size="lg" leading={<FileText className="size-4" />} onClick={() => void showLog()}>
             Show the log
           </Button>

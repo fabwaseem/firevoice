@@ -17,6 +17,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use ts_rs::TS;
+
+use crate::error::{CommandError, CommandResult};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -32,10 +35,23 @@ pub struct Updates {
     notified: Mutex<Option<String>>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum CheckStatus {
+    /// This is the newest version.
+    None,
+    Available,
+    /// The release server could not be reached (never shown as an error).
+    Offline,
+    /// A development build, which does not update itself.
+    Skipped,
+}
+
+#[derive(Serialize, TS, Clone)]
+#[ts(export)]
 pub struct UpdateCheck {
-    /// "none" | "available" | "offline" | "skipped"
-    status: &'static str,
+    status: CheckStatus,
     current: String,
     version: Option<String>,
     notes: Option<String>,
@@ -44,11 +60,23 @@ pub struct UpdateCheck {
     reason: Option<String>,
 }
 
-/// The download, as the UI shows it.
-#[derive(Serialize, Clone, Default)]
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum DownloadState {
+    #[default]
+    Idle,
+    Downloading,
+    /// Downloaded and its signature checked: it can be installed.
+    Ready,
+    Failed,
+}
+
+/// The download, as the UI shows it (`update_status` and the `update-progress` event).
+#[derive(Serialize, TS, Clone, Default)]
+#[ts(export, rename = "UpdateStatus")]
 pub struct Status {
-    /// "idle" | "downloading" | "ready" | "failed"
-    state: String,
+    state: DownloadState,
     version: Option<String>,
     downloaded: u64,
     total: Option<u64>,
@@ -65,12 +93,12 @@ fn test_feed() -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn update_check(app: AppHandle, st: State<'_, Updates>) -> Result<UpdateCheck, String> {
+pub async fn update_check(app: AppHandle, st: State<'_, Updates>) -> CommandResult<UpdateCheck> {
     let current = app.package_info().version.to_string();
     let base = |status, reason: Option<String>| UpdateCheck { status, current: current.clone(), version: None, notes: None, date: None, reason };
     let feed = test_feed();
     if cfg!(debug_assertions) && feed.is_none() {
-        return Ok(base("skipped", None));
+        return Ok(base(CheckStatus::Skipped, None));
     }
     let mut builder = app.updater_builder().timeout(Duration::from_secs(20));
     if let Some(url) = feed {
@@ -79,12 +107,12 @@ pub async fn update_check(app: AppHandle, st: State<'_, Updates>) -> Result<Upda
     }
     let updater = match builder.build() {
         Ok(u) => u,
-        Err(e) => return Ok(base("offline", Some(e.to_string()))),
+        Err(e) => return Ok(base(CheckStatus::Offline, Some(e.to_string()))),
     };
     match updater.check().await {
         Ok(Some(u)) => {
             let out = UpdateCheck {
-                status: "available",
+                status: CheckStatus::Available,
                 current: current.clone(),
                 version: Some(u.version.clone()),
                 notes: u.body.clone(),
@@ -95,8 +123,8 @@ pub async fn update_check(app: AppHandle, st: State<'_, Updates>) -> Result<Upda
             tell(&app, &st, &u.version);
             // a newer version than the one already downloaded makes that download stale
             let mut s = lock(&st.state);
-            if s.version.as_deref() != Some(u.version.as_str()) && s.state != "downloading" {
-                *s = Status { state: "idle".into(), version: Some(u.version.clone()), ..Default::default() };
+            if s.version.as_deref() != Some(u.version.as_str()) && s.state != DownloadState::Downloading {
+                *s = Status { state: DownloadState::Idle, version: Some(u.version.clone()), ..Default::default() };
                 *lock(&st.bytes) = None;
             }
             drop(s);
@@ -105,12 +133,12 @@ pub async fn update_check(app: AppHandle, st: State<'_, Updates>) -> Result<Upda
         }
         Ok(None) => {
             *lock(&st.pending) = None;
-            Ok(base("none", None))
+            Ok(base(CheckStatus::None, None))
         }
         Err(e) => {
             // no connection, GitHub down, a missing or malformed feed: none of these may get in anyone's way
             log::warn!("update check failed: {e}");
-            Ok(base("offline", Some(e.to_string())))
+            Ok(base(CheckStatus::Offline, Some(e.to_string())))
         }
     }
 }
@@ -158,16 +186,16 @@ fn set(app: &AppHandle, f: impl FnOnce(&mut Status)) -> Status {
 
 /// Start downloading the update the last check found. Returns at once; follow the events (or `update_status`).
 #[tauri::command]
-pub fn update_download(app: AppHandle, st: State<'_, Updates>) -> Result<(), String> {
-    let update = lock(&st.pending).clone().ok_or("There is no update to download. Check again.")?;
+pub fn update_download(app: AppHandle, st: State<'_, Updates>) -> CommandResult<()> {
+    let update = lock(&st.pending).clone().ok_or(CommandError::invalid("There is no update to download. Check again."))?;
     {
         let s = lock(&st.state);
-        if s.version.as_deref() == Some(update.version.as_str()) && (s.state == "downloading" || s.state == "ready") {
+        if s.version.as_deref() == Some(update.version.as_str()) && (s.state == DownloadState::Downloading || s.state == DownloadState::Ready) {
             return Ok(()); // already on its way, or done
         }
     }
     let version = update.version.clone();
-    let s = set(&app, |s| *s = Status { state: "downloading".into(), version: Some(version.clone()), ..Default::default() });
+    let s = set(&app, |s| *s = Status { state: DownloadState::Downloading, version: Some(version.clone()), ..Default::default() });
     let _ = app.emit("update-progress", s);
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -208,7 +236,7 @@ pub fn update_download(app: AppHandle, st: State<'_, Updates>) -> Result<(), Str
                 let total = bytes.len() as u64;
                 *lock(&app2.state::<Updates>().bytes) = Some(bytes);
                 let s = set(&app2, |s| {
-                    s.state = "ready".into();
+                    s.state = DownloadState::Ready;
                     s.downloaded = total;
                     s.total = Some(total);
                     s.bytes_per_sec = 0.0;
@@ -224,7 +252,7 @@ pub fn update_download(app: AppHandle, st: State<'_, Updates>) -> Result<(), Str
                     _ => "The download stopped before it finished. Check your connection and try again.".to_string(),
                 };
                 let s = set(&app2, |s| {
-                    s.state = "failed".into();
+                    s.state = DownloadState::Failed;
                     s.error = Some(msg);
                     s.bytes_per_sec = 0.0;
                 });
@@ -237,11 +265,11 @@ pub fn update_download(app: AppHandle, st: State<'_, Updates>) -> Result<(), Str
 
 /// Install the downloaded update (the user asked for it): the app closes and the new version starts.
 #[tauri::command]
-pub async fn update_install(app: AppHandle, st: State<'_, Updates>) -> Result<(), String> {
-    let update = lock(&st.pending).clone().ok_or("There is no update to install. Check again.")?;
-    let ready = lock(&st.state).state == "ready" && lock(&st.state).version.as_deref() == Some(update.version.as_str());
+pub async fn update_install(app: AppHandle, st: State<'_, Updates>) -> CommandResult<()> {
+    let update = lock(&st.pending).clone().ok_or(CommandError::invalid("There is no update to install. Check again."))?;
+    let ready = lock(&st.state).state == DownloadState::Ready && lock(&st.state).version.as_deref() == Some(update.version.as_str());
     let bytes = if ready { lock(&st.bytes).clone() } else { None };
-    let bytes = bytes.ok_or("The update has not finished downloading yet.")?;
+    let bytes = bytes.ok_or(CommandError::busy("The update has not finished downloading yet."))?;
     // the installer replaces files the app uses: stop the voice engine (and its workers) first
     crate::backend::stop_setup(&app.state::<crate::backend::Backend>());
     crate::backend::stop(&app.state::<crate::backend::Backend>());

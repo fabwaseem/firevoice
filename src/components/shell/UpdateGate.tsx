@@ -84,7 +84,7 @@ function listen() {
   return listening;
 }
 
-const empty: UpdateStatus = { state: "", version: null, downloaded: 0, total: null, bytes_per_sec: 0, error: null };
+const empty: UpdateStatus = { state: "idle", version: null, downloaded: 0, total: null, bytes_per_sec: 0, error: null };
 
 /** Updates never block the app: a new version shows a card in the corner, the user downloads it when they like
  * (with real progress), and installs it when they are ready (FireVoice restarts into it). */
