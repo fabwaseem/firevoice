@@ -148,6 +148,8 @@ pub fn run() {
             datafolders::record(app.handle());
             // what this computer is, read once in the background: the setup and the settings ask for it
             system::warm();
+            // the voice engine starts now, while the window loads (when it is set up and current)
+            backend::start_early(app.handle());
             if let Err(e) = tray(app.handle()) {
                 log::warn!("no tray icon: {e}");
             }

@@ -436,6 +436,77 @@ pub fn backend_start(app: AppHandle, st: State<'_, Backend>, port: Option<u16>) 
     Ok(info(&app, &st))
 }
 
+/// What the engines may use, as the performance mode gives it for this computer. Working that out needs the hardware
+/// check (the graphics card's memory: ~0.4 s, seconds on a Mac or a slow computer), which every engine start waited
+/// for. The last answer is kept with the mode it was for: when the mode is the same it is used at once, and worked out
+/// again in the background for next time (new hardware shows from the next start). A changed mode is worked out now.
+fn start_limits(app: &AppHandle) -> EngineLimits {
+    let key = serde_json::to_string(&crate::settings::get(app).performance).unwrap_or_default();
+    let file = app.path().app_config_dir().ok().map(|d| d.join("engine-limits.json"));
+    let kept = file
+        .as_ref()
+        .and_then(|f| fs::read(f).ok())
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .filter(|v| v["mode"].as_str() == Some(key.as_str()))
+        .and_then(|v| Some(EngineLimits { cpu_threads: v["cpu_threads"].as_u64()? as u32, parallel_workers: v["parallel_workers"].as_u64()? as u32 }))
+        .filter(|l| l.cpu_threads > 0 && l.parallel_workers > 0);
+    let fresh = move |app: &AppHandle| {
+        let p = crate::settings::profile(app);
+        let l = EngineLimits { cpu_threads: p.limits.cpu_threads, parallel_workers: p.limits.parallel_workers };
+        if let Some(f) = &file {
+            let v = serde_json::json!({ "mode": key, "cpu_threads": l.cpu_threads, "parallel_workers": l.parallel_workers });
+            let _ = firevoice_core::config::write_atomic_private(f, v.to_string().as_bytes());
+        }
+        l
+    };
+    match kept {
+        Some(l) => {
+            let app = app.clone();
+            thread::spawn(move || {
+                fresh(&app);
+            });
+            l
+        }
+        None => fresh(app),
+    }
+}
+
+/// Starts the voice engine as the app launches, alongside the window instead of after it: the page used to ask for it
+/// only once the webview had loaded, React had mounted and two commands had answered (0.5 s on a fast computer, several
+/// on a slow one). Only when it is set up and matches this app: a first run or an app update is left to the window,
+/// which shows that setup. The window then finds it running (as after a reload) and simply connects.
+pub fn start_early(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let (mode, python, ready, _) = resolve(&app);
+        if python.is_none() || !ready {
+            return;
+        }
+        if mode == RuntimeMode::Bundled {
+            let have = installed(&app).map(|i| i.version);
+            let want = recipe(&app).map(|r| r.version);
+            if have.is_none() || (want.is_some() && have != want) {
+                return;
+            }
+        }
+        let st = app.state::<Backend>();
+        {
+            let _deciding = lock(&st.spawning);
+            if alive(&mut lock(&st.child)) {
+                return;
+            }
+            lock(&st.restarts).reset();
+            if let Err(e) = spawn(&app, &st, PREFERRED_PORT) {
+                // the window tries again, and shows what goes wrong
+                log::warn!("backend: early start failed: {e}");
+                return;
+            }
+            *lock(&st.wanted) = true;
+        }
+        watch(&app);
+    });
+}
+
 /// Start one backend process: on `preferred` when that port is free (another free port otherwise), asking for the
 /// installation's token, and told to stop by itself when this app is gone.
 fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
@@ -454,8 +525,7 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         format!("FireVoice could not create the key its voice engine needs ({e}).")
     })?;
     // what the performance mode allows, read again at every start so a changed mode applies from the next one
-    let profile = crate::settings::profile(app);
-    let limits = EngineLimits { cpu_threads: profile.limits.cpu_threads, parallel_workers: profile.limits.parallel_workers };
+    let limits = start_limits(app);
     let port = supervise::choose_port(preferred);
     if port != preferred {
         log::warn!("port {preferred} is in use by another program: the backend uses port {port}");
@@ -504,7 +574,7 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
     log::info!(
         "FireVoice backend started, pid {}, port {port}; {:?} mode: {} processor threads, engine copies at once: {}",
         child.id(),
-        profile.mode,
+        crate::settings::get(app).performance.mode,
         limits.cpu_threads,
         limits.parallel_workers
     );
