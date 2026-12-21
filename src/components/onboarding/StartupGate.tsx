@@ -52,7 +52,7 @@ function Starting() {
     <div className="onb-hero flex h-full w-full flex-col">
       <TitleBar />
       <div data-tauri-drag-region className="flex flex-1 flex-col items-center justify-center gap-6">
-        <div className="rounded-[22px] onb-glow">
+        <div>
           <Logo size={64} />
         </div>
         <Waveform bars={18} className="h-8 opacity-90" />

@@ -53,7 +53,8 @@ export const useSettings = create<Settings>()(
     (set) => ({
       serverUrl: DEFAULT_SERVER,
       token: "",
-      theme: "system",
+      // light unless the person picks Dark or System in Settings
+      theme: "light",
       format: "mp3",
       autoPlay: true,
       showAdvanced: false,
@@ -69,7 +70,15 @@ export const useSettings = create<Settings>()(
     }),
     {
       name: "firevoice.settings",
-      version: 1,
+      version: 2,
+      // up to version 1 "system" was the default, so a saved "system" almost always means nobody chose it:
+      // those start in light once, and Dark or System picked from now on is kept
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<Settings>;
+        // merge (below) fills in anything missing, so a partial object is enough here
+        if (version < 2 && p.theme === "system") return { ...p, theme: "light" as Theme } as Settings;
+        return p as Settings;
+      },
       // the engine's address and key come from the app each launch (useBackendLifecycle): the key is never stored here
       partialize: ({ token: _token, ...rest }) => rest,
       // a bad address saved by an older version must not break the app on launch

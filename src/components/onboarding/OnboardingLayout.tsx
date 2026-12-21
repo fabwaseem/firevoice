@@ -50,7 +50,7 @@ export function Stepper({ steps, current }: { steps: StepInfo[]; current: string
               <span
                 className={cn(
                   "flex size-6 shrink-0 items-center justify-center rounded-full text-[11.5px] font-semibold tabular transition-colors",
-                  done ? "bg-fire text-white" : on ? "fire-gradient text-white shadow-[0_0_0_4px_var(--fire-soft)]" : "border border-line-strong text-faint",
+                  done ? "bg-fire text-white" : on ? "fire-gradient text-white" : "border border-line-strong text-faint",
                 )}
               >
                 {done ? <Check className="size-3.5" strokeWidth={3} /> : n + 1}

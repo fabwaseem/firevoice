@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router";
 import {
   CircleUser,
-  MessageSquareHeart,
+  MessageSquareText,
   AudioLines,
   BookA,
   BookOpen,
@@ -345,7 +345,7 @@ export function Sidebar() {
       </nav>
 
       {/* updates and the engine's state */}
-      <div className={cn("shrink-0 py-2", collapsed ? "px-2 space-y-1.5" : "px-2 space-y-1")}>
+      <div className={cn("shrink-0 pt-2 pb-3", collapsed ? "px-2 space-y-1.5" : "px-2 space-y-2")}>
         <UpdatePill collapsed={collapsed} />
         <FeedbackButton collapsed={collapsed} />
         <ServerStatus compact={collapsed} />
@@ -366,11 +366,11 @@ function FeedbackButton({ collapsed }: { collapsed: boolean }) {
           onClick={() => setOpen(true)}
           aria-label={collapsed ? "Send feedback" : undefined}
           className={cn(
-            "group flex h-8 w-full items-center rounded-[9px] text-[12.5px] font-medium text-muted outline-none transition-colors hover:bg-surface-3/70 hover:text-ink focus-visible:ring-2 focus-visible:ring-fire/50",
+            "group flex h-8 w-full items-center rounded-[9px] text-[13px] text-muted outline-none transition-colors hover:bg-surface-3/70 hover:text-ink focus-visible:ring-2 focus-visible:ring-fire/50",
             collapsed ? "mx-auto w-10 justify-center" : "gap-2.5 px-2.5",
           )}
         >
-          <MessageSquareHeart className="size-4 shrink-0" />
+          <MessageSquareText className="size-[17px] shrink-0 text-faint transition-colors group-hover:text-ink" />
           {!collapsed && "Send feedback"}
         </button>
       </Tooltip>

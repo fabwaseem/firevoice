@@ -166,7 +166,7 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
           : null;
   return (
     <div className="text-center">
-      <div className="onb-rise mx-auto mb-6 w-fit rounded-[22px] onb-glow">
+      <div className="onb-rise mx-auto mb-6 w-fit">
         <Logo size={68} />
       </div>
       {/* one voice, one colour: the headline is the moment on this screen, set large in the display face */}
@@ -697,7 +697,7 @@ function ReadyStep({ engine, onFinish, onBack }: { engine: string | null; onFini
   ];
   return (
     <>
-      <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-ok text-white shadow-[0_0_0_8px_color-mix(in_oklab,var(--ok)_18%,transparent)]">
+      <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-ok text-white">
         <Check className="size-8" strokeWidth={3} />
       </div>
       <StepHeader eyebrow="Ready" title="FireVoice is ready for you">

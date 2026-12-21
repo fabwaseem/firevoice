@@ -20,9 +20,9 @@ export function AppearanceSection() {
             value={theme}
             onChange={setTheme}
             options={[
-              { value: "system", label: "System", icon: <Monitor className="size-3.5" /> },
               { value: "light", label: "Light", icon: <Sun className="size-3.5" /> },
               { value: "dark", label: "Dark", icon: <Moon className="size-3.5" /> },
+              { value: "system", label: "Match device", icon: <Monitor className="size-3.5" /> },
             ]}
           />
         </div>
