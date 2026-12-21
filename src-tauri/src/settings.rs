@@ -85,8 +85,15 @@ impl Shell {
     }
 }
 
-/// Read the file (migrating or repairing it) and make it available to every command. Called first in setup.
+/// Read the file (migrating or repairing it) and make it available to every command. Called first in setup, and by
+/// the first reader if that comes sooner: the window is created before setup runs, and a page that loads fast (a warm
+/// cache) can ask for these settings already.
 pub fn load(app: &AppHandle) {
+    static LOADING: Mutex<()> = Mutex::new(());
+    let _one = LOADING.lock().unwrap_or_else(|e| e.into_inner());
+    if app.try_state::<Shell>().is_some() {
+        return;
+    }
     let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("FireVoice"));
     let (store, report) = Store::<ShellSettings>::load(dir.join(FILE));
     for n in &report.notes {
@@ -95,14 +102,21 @@ pub fn load(app: &AppHandle) {
     app.manage(Shell(Mutex::new(store)));
 }
 
+fn shell(app: &AppHandle) -> tauri::State<'_, Shell> {
+    if app.try_state::<Shell>().is_none() {
+        load(app);
+    }
+    app.state::<Shell>()
+}
+
 pub fn get(app: &AppHandle) -> ShellSettings {
-    app.state::<Shell>().lock().get().clone()
+    shell(app).lock().get().clone()
 }
 
 /// Change the settings and write them. The error is for the log or the window: the value is changed for this run
 /// either way.
 pub fn update(app: &AppHandle, f: impl FnOnce(&mut ShellSettings)) -> Result<(), String> {
-    let shell = app.state::<Shell>();
+    let shell = shell(app);
     let mut store = shell.lock();
     let fixed = store.update(f).map_err(|e| format!("FireVoice could not save its settings to {} ({e}).", store.path().display()))?;
     for n in fixed {

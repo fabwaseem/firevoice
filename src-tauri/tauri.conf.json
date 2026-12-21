@@ -107,6 +107,7 @@
     },
     "macOS": {
       "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "11.0",
       "dmg": {
         "background": "installer/dmg-background.png",

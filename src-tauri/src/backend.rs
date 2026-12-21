@@ -477,9 +477,9 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::from(f))
         .stderr(Stdio::from(err));
+    // whichever runtime this is, it must not pick up a user's (or an AppImage's) PYTHONPATH or PYTHONHOME
+    clean_python_env(&mut cmd);
     if mode == RuntimeMode::Bundled {
-        // the bundled runtime must not pick up a user's PYTHONPATH or PYTHONHOME
-        cmd.env_remove("PYTHONPATH").env_remove("PYTHONHOME");
         // engine installs use the torch wheels the app downloaded instead of fetching them again
         cmd.env("FIREVOICE_WHEELS", wheels_dir(app));
         // and the same Python rules as the runtime: only Pythons uv downloads itself, kept in FireVoice's own folder
@@ -741,6 +741,16 @@ fn step_lines(app: &AppHandle, step: u32, steps: u32, label: &str) -> OnLine {
     })
 }
 
+/// Takes out the environment that points Python somewhere else. A user's PYTHONPATH or PYTHONHOME would mix their
+/// packages into FireVoice's runtime, and a Linux AppImage sets PYTHONHOME to its own mount, which leaves every Python
+/// started from the app (uv's build environments included) without a standard library ("No module named 'encodings'").
+fn clean_python_env(c: &mut Command) -> &mut Command {
+    for k in ["PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE", "VIRTUAL_ENV"] {
+        c.env_remove(k);
+    }
+    c
+}
+
 /// uv, set up to build the runtime: it uses only a Python it downloaded itself, into the runtime folder (never one the
 /// user installed, which could be removed or upgraded under FireVoice), and it ignores the user's venv.
 fn uv_cmd(res: &Path, rt: &Path, args: &[&str]) -> Command {
@@ -750,9 +760,8 @@ fn uv_cmd(res: &Path, rt: &Path, args: &[&str]) -> Command {
     c.args(args)
         .env("UV_PYTHON_INSTALL_DIR", rt.join("python"))
         .env("UV_PYTHON_PREFERENCE", "only-managed")
-        .env("UV_LINK_MODE", "hardlink")
-        .env_remove("VIRTUAL_ENV")
-        .env_remove("PYTHONPATH");
+        .env("UV_LINK_MODE", "hardlink");
+    clean_python_env(&mut c);
     c
 }
 
@@ -845,6 +854,7 @@ fn setup_steps(app: &AppHandle, r: &Recipe, res: &Path) -> Result<(), String> {
     let mut check = Command::new(&py);
     let probe = if was_full { "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())" } else { "import firevoice, firevoice.server; print('firevoice', firevoice.__version__)" };
     check.args(["-X", "utf8", "-c", probe]);
+    clean_python_env(&mut check);
     run_logged(app, &log, "Check", &mut check, step_lines(app, k, steps, "Check"))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: was_full })
 }
@@ -881,6 +891,7 @@ fn setup_all_at_once(app: &AppHandle, r: &Recipe, res: &Path, rt: &Path, log: &P
     emit(app, 3, steps, "Checking that everything works", StepStatus::Running, None);
     let mut check = Command::new(py);
     check.args(["-X", "utf8", "-c", "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())"]);
+    clean_python_env(&mut check);
     run_logged(app, log, "Check", &mut check, step_lines(app, 3, steps, "Check"))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: true })
 }
@@ -1134,9 +1145,8 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
         .args(["-X", "utf8", "-I", &script.display().to_string(), "--index", &r.torch_index, "--dest", &wheels.display().to_string()])
         .arg(format!("torch=={}", r.torch))
         .arg(format!("torchaudio=={}", r.torch))
-        .env("PYTHONUNBUFFERED", "1")
-        .env_remove("PYTHONPATH")
-        .env_remove("PYTHONHOME");
+        .env("PYTHONUNBUFFERED", "1");
+    clean_python_env(&mut fetch);
     let a = app.clone();
     let problem: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let p2 = problem.clone();
@@ -1177,6 +1187,7 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
     });
     let mut check = Command::new(&py);
     check.args(["-X", "utf8", "-c", "import firevoice, torch, torchaudio; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"]);
+    clean_python_env(&mut check);
     run_logged(app, &log, "Check", &mut check, Arc::new(|_: &str| {}))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: true })
 }
