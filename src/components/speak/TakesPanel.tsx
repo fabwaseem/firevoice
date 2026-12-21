@@ -1,4 +1,5 @@
 import { QualityView } from "@/components/tools/QualityReport";
+import { modKey } from "@/lib/platform";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -181,7 +182,7 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
               className="w-full resize-y rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[14px] text-ink outline-none focus:border-fire"
             />
             <div className="flex flex-wrap gap-2">
-              <Tooltip content="Keep the original recording; only the words you changed are new (Ctrl+Enter)">
+              <Tooltip content={`Keep the original recording; only the words you changed are new (${modKey}+Enter)`}>
                 <Button size="sm" onClick={() => submit("splice")} leading={<Scissors className="size-3.5" />}>Splice in</Button>
               </Tooltip>
               <Tooltip content="Use the whole re-recorded passage">

@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { modKey } from "@/lib/platform";
 import { ClipboardPaste, Eraser, FileText, Sparkles } from "@/components/icons";
 import { toast } from "sonner";
 import { Button, Tooltip } from "@/components/ui";
@@ -94,7 +95,7 @@ export function ScriptEditor({ supportsTags, supportsStyles = true, disabled, cl
                 const t = await navigator.clipboard.readText();
                 if (t) set({ text: text ? text + (text.endsWith("\n") ? "" : "\n\n") + t : t });
               } catch {
-                toast.error("Could not read the clipboard. Paste with Ctrl+V instead.");
+                toast.error(`Could not read the clipboard. Paste with ${modKey}+V instead.`);
               }
             }}
           >

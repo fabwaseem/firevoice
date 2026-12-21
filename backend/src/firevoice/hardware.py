@@ -72,6 +72,38 @@ def _ram_gb() -> Optional[float]:
         return None
 
 
+def available_ram_gb() -> Optional[float]:
+    """Memory free for new programs right now, in GB (what a loading engine can take without the computer paging)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                            ("tpf", ctypes.c_ulonglong), ("apf", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+                            ("ext", ctypes.c_ulonglong)]
+            m = MS()
+            m.length = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return round(m.avail / 1e9, 2)
+        if sys.platform == "darwin":
+            import subprocess
+            out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=3).stdout
+            page = int(re.search(r"page size of (\d+)", out).group(1))
+            pages = 0
+            for key in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+                m = re.search(rf"{key}:\s+(\d+)", out)
+                pages += int(m.group(1)) if m else 0
+            return round(pages * page / 1e9, 2)
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return round(int(line.split()[1]) * 1024 / 1e9, 2)
+    except Exception:
+        pass
+    return None
+
+
 def free_gb(path: Path) -> Optional[float]:
     """Free space, in GB, on the drive that holds `path` (which need not exist yet)."""
     try:

@@ -9,6 +9,8 @@ import { cn, fmtTime } from "@/lib/utils";
  * ------------------------------------------------------------------------------------------------------------- */
 
 const PEAKS = 600;
+/** above this (about 25 minutes of WAV, hours of MP3) the waveform is not decoded */
+const MAX_WAVE_BYTES = 150_000_000;
 type Wave = { peaks: number[]; duration: number };
 const waves = new Map<string, Promise<Wave | null>>();
 let ctx: AudioContext | null = null;
@@ -20,8 +22,19 @@ function loadWave(src: string): Promise<Wave | null> {
       try {
         const r = await fetch(src, { headers: src.startsWith("blob:") || src.startsWith("data:") ? {} : authHeaders() });
         if (!r.ok) return null;
+        // a very long file (an hour of an upload) would take over a gigabyte to decode just to draw bars: keep the stand-in
+        const size = Number(r.headers.get("content-length") || 0);
+        if (size > MAX_WAVE_BYTES) return null;
         const buf = await r.arrayBuffer();
-        ctx ??= new AudioContext();
+        if (buf.byteLength > MAX_WAVE_BYTES) return null;
+        // decoded at a low rate: the bars need the shape, not the sound, and this takes a sixth of the memory and time
+        if (!ctx) {
+          try {
+            ctx = new AudioContext({ sampleRate: 8000 });
+          } catch {
+            ctx = new AudioContext();
+          }
+        }
         const audio = await ctx.decodeAudioData(buf);
         const chans = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i));
         const len = chans[0].length;
@@ -159,9 +172,15 @@ export const AudioPlayer = forwardRef<HTMLAudioElement | null, AudioPlayerProps>
   useEffect(() => {
     if (!playing) return;
     let id = 0;
-    const tick = () => {
+    let last = 0;
+    // about 30 updates a second, not one per frame (120 on fast screens): the whole waveform redraws each time, which
+    // is wasted work on a slow computer and looks no smoother
+    const tick = (now: number) => {
       const a = audio.current;
-      if (a && !dragging.current) setT(a.currentTime);
+      if (a && !dragging.current && now - last >= 32) {
+        last = now;
+        setT(a.currentTime);
+      }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);

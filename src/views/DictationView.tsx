@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isMac } from "@/lib/platform";
 import { AlertTriangle, Keyboard, MessageSquareQuote, Mic, Settings2, Sparkles, Square, Wand2, Zap } from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -203,7 +204,7 @@ function SettingsCard() {
         </Row>
         {config.mode === "realtime" && config.activation === "hold" && (
           <p className="rounded-md bg-info-soft px-3 py-2 text-[12.5px] text-info">
-            While the hotkey is held down, the words wait and are typed the moment you let go (typing while Ctrl or Alt is down would trigger
+            While the hotkey is held down, the words wait and are typed the moment you let go (typing while {isMac ? "Control or Option" : "Ctrl or Alt"} is down would trigger
             shortcuts). To see them typed as you speak, use Press.
           </p>
         )}
@@ -239,7 +240,7 @@ function SettingsCard() {
             checked={config.wake}
             onChange={(v) => set({ wake: v })}
             label="Start with “Hey FireVoice”"
-            description="Say “Hey FireVoice” in any program and keep talking: what follows is written, and it stops when you do. While it waits, the microphone stays on (Windows shows its icon); what it hears never leaves this computer."
+            description={`Say “Hey FireVoice” in any program and keep talking: what follows is written, and it stops when you do. While it waits, the microphone stays on (${isMac ? "macOS" : "Windows"} shows its icon); what it hears never leaves this computer.`}
           />
           {config.wake && config.enabled && <DictationWakeTeach />}
           <Switch
@@ -266,7 +267,7 @@ function SettingsCard() {
             checked={config.keepInTray}
             onChange={(v) => set({ keepInTray: v })}
             label="Keep FireVoice running when its window is closed"
-            description="It stays in the tray next to the clock, so the hotkey keeps working. Quit from the tray icon."
+            description={isMac ? "It stays in the menu bar, so the hotkey keeps working. Quit from its menu bar icon." : "It stays in the tray next to the clock, so the hotkey keeps working. Quit from the tray icon."}
           />
         </div>
       </CardBody>

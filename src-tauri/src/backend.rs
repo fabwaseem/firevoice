@@ -296,6 +296,10 @@ fn recipe(app: &AppHandle) -> Option<Recipe> {
 /// other computer (an AMD or Intel card, or none) gets the CPU build, which is a few hundred MB instead of several GB.
 /// Read once per run from the shared hardware report (`firevoice-core`), which also applies FIREVOICE_ACCELERATOR=cpu|cuda.
 fn has_nvidia() -> bool {
+    // no Mac has a CUDA card: skip system_profiler
+    if cfg!(target_os = "macos") {
+        return false;
+    }
     static FOUND: OnceLock<bool> = OnceLock::new();
     *FOUND.get_or_init(|| crate::system::report().acceleration.cuda.is_available())
 }
@@ -410,13 +414,15 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
     }
 }
 
-#[tauri::command]
-pub fn backend_info(app: AppHandle, st: State<Backend>) -> BackendInfo {
-    info(&app, &st)
+// off the main thread: the first call looks at the hardware (nvidia-smi, system_profiler on macOS: seconds), and a
+// command on the main thread would freeze the window meanwhile
+#[tauri::command(async)]
+pub fn backend_info(app: AppHandle, st: State<'_, Backend>) -> CommandResult<BackendInfo> {
+    Ok(info(&app, &st))
 }
 
-#[tauri::command]
-pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> CommandResult<BackendInfo> {
+#[tauri::command(async)]
+pub fn backend_start(app: AppHandle, st: State<'_, Backend>, port: Option<u16>) -> CommandResult<BackendInfo> {
     {
         let _deciding = lock(&st.spawning);
         if !alive(&mut lock(&st.child)) {

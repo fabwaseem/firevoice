@@ -4,6 +4,7 @@ import type { DictationConfig } from "@/stores/dictation";
 import type { DictationShellConfig } from "./bindings/DictationShellConfig";
 import type { DictationStatus } from "./bindings/DictationStatus";
 import { invoke as call, listen, type ShellEvents } from "./ipc";
+import { isMac } from "./platform";
 
 export type { DictationStatus } from "./bindings/DictationStatus";
 export type { DictationStateEvent } from "./bindings/DictationStateEvent";
@@ -67,8 +68,13 @@ export function hotkeyFromEvent(e: KeyboardEvent): { hotkey: string | null; reas
   if (MODIFIER_CODES.has(e.code) || !e.code) return { hotkey: null };
   const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean) as string[];
   const functionKey = /^F([1-9]|1\d|2[0-4])$/.test(e.code);
-  if (!mods.length && !functionKey) return { hotkey: null, reason: "Add Ctrl, Alt or Shift, or use a function key." };
-  if (mods.length === 1 && mods[0] === "Shift" && !functionKey) return { hotkey: null, reason: "Shift alone is not enough: add Ctrl or Alt." };
+  if (!mods.length && !functionKey)
+    return { hotkey: null, reason: isMac ? "Add Control, Option, Shift or Command, or use a function key." : "Add Ctrl, Alt or Shift, or use a function key." };
+  if (mods.length === 1 && mods[0] === "Shift" && !functionKey)
+    return { hotkey: null, reason: isMac ? "Shift alone is not enough: add Control or Command." : "Shift alone is not enough: add Ctrl or Alt." };
+  // macOS 15 no longer lets apps take a shortcut whose only modifiers are Option or Option-Shift
+  if (isMac && mods.every((m) => m === "Alt" || m === "Shift") && mods.includes("Alt") && !functionKey)
+    return { hotkey: null, reason: "macOS does not allow Option alone here: add Control or Command." };
   return { hotkey: [...mods, e.code].join("+") };
 }
 
@@ -81,7 +87,10 @@ export function hotkeyLabels(hotkey: string): string[] {
       k
         .replace(/^Key([A-Z])$/, "$1")
         .replace(/^Digit(\d)$/, "$1")
-        .replace(/^Super$/, "Win")
+        .replace(/^Super$/, isMac ? "⌘" : "Win")
+        .replace(/^Ctrl$/, isMac ? "⌃" : "Ctrl")
+        .replace(/^Alt$/, isMac ? "⌥" : "Alt")
+        .replace(/^Shift$/, isMac ? "⇧" : "Shift")
         .replace(/^Arrow/, "")
         .replace(/^Numpad/, "Num "),
     );

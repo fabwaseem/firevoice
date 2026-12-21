@@ -121,11 +121,26 @@ def supported() -> bool:
     return sys.platform == "win32" or sys.platform.startswith("linux")
 
 
-MIN_RAM_GB = 8.0      # the model takes some 3 GB, on the graphics card or in memory, next to everything else
+MIN_RAM_GB = 7.5      # with the model on the graphics card; "8 GB" computers report 7.6 to 8.5
+# Without a graphics card to hold it, the model's 3 GB sit in memory next to the speech engines; an "8 GB" laptop (7.9
+# to 8.5 reported) then pages, so it is set up by itself only from here (it can still be installed by hand)
+MIN_RAM_GB_CPU = 12.0
+_SUITS: dict = {}
 
 
 def suits() -> tuple[bool, str]:
-    """Whether this computer runs the assistant well enough to set it up without being asked: -> (yes, why not)."""
+    """Whether this computer runs the assistant well enough to set it up without being asked: -> (yes, why not).
+    Remembered for a minute: the status is asked often and looking at the hardware is not free."""
+    import time
+    hit = _SUITS.get("v")
+    if hit and time.monotonic() - hit[0] < 60:
+        return hit[1]
+    r = _suits()
+    _SUITS["v"] = (time.monotonic(), r)
+    return r
+
+
+def _suits() -> tuple[bool, str]:
     if not supported():
         return False, "It runs on Windows and Linux."
     try:
@@ -134,8 +149,10 @@ def suits() -> tuple[bool, str]:
     except Exception:  # noqa: BLE001
         return True, ""
     ram, disk = hw.get("ram_gb"), hw.get("disk_free_gb")
-    if ram is not None and ram < MIN_RAM_GB:
-        return False, f"It needs about {MIN_RAM_GB:.0f} GB of memory and this computer has {ram:.0f} GB."
+    on_card = hw.get("accelerator") == "cuda" and (hw.get("vram_gb") or 0) >= 6
+    floor = MIN_RAM_GB if on_card else MIN_RAM_GB_CPU
+    if ram is not None and ram < floor:
+        return False, f"It needs about {floor:.0f} GB of memory and this computer has {ram:.0f} GB."
     need = (MODEL["bytes"] + _runtime()["bytes"]) / 1e9 + 2.0
     if disk is not None and not installed() and disk < need:
         return False, f"It needs about {need:.0f} GB of free disk space and {disk:.0f} GB is free."
@@ -338,6 +355,11 @@ def _spawn(gpu: bool) -> bool:
     args = [str(exe), "-m", str(_model_path()), "--host", "127.0.0.1", "--port", str(port), "-c", "4096", "-np", "1",
             "--no-webui", "--log-disable"]
     args += ["-ngl", "99"] if gpu else ["-ngl", "0", "--device", "none"]
+    # the same share of the processor the speech engines get (FIREVOICE_CPU_THREADS, set by the app), not every core:
+    # the computer stays usable while it writes
+    threads = os.environ.get("FIREVOICE_CPU_THREADS", "")
+    if threads.isdigit() and int(threads) > 0:
+        args += ["-t", threads]
     logs = paths.home() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     out = open(logs / "writer.log", "ab")

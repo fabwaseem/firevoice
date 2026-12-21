@@ -431,6 +431,7 @@ class FireVoice:
             spec = get_engine(name)
             want = workers or self.workers.get(name) or spec.default_workers
             self._make_room(spec.vram_gb * 1 + self.vram_reserve_gb, keep=name)
+            self._make_ram_room(name)
             pool = EnginePool(spec, workers=want)
             try:
                 pool.start()
@@ -460,6 +461,30 @@ class FireVoice:
             self._stop(ld)
             free = _free_vram_gb() or 0
             if free >= need_gb:
+                return
+
+    def _make_ram_room(self, keep: str) -> None:
+        """Engines that are loaded stay loaded, so on a computer with little memory (8 GB, no graphics card) one engine
+        after another filled it until everything paged to disk. Before loading one, idle engines are closed, the
+        least recently used first, until there is room for it (about half of the memory the engine asks the computer
+        to have: what its process takes once loaded). Closing one costs only its load time on next use."""
+        from .hardware import REQUIREMENTS, available_ram_gb
+        need = float((REQUIREMENTS.get(keep) or {}).get("ram") or 4) / 2
+        free = available_ram_gb()
+        if free is None or free >= need:
+            return
+        with self._lock:
+            idle = sorted((ld for n, ld in self._loaded.items() if n != keep and ld.active == 0), key=lambda ld: ld.last_used)
+        for ld in idle:
+            with self._lock:
+                if self._loaded.get(ld.name) is not ld or ld.active:
+                    continue
+                self._loaded.pop(ld.name)
+            import logging
+            logging.getLogger("firevoice").info("closing %s to make memory room for %s (%.1f GB free)", ld.name, keep, free)
+            self._stop(ld)
+            free = available_ram_gb() or 0
+            if free >= need:
                 return
 
     def _synth(self, ld: _Loaded, validate: bool, candidates: int, accept: float):

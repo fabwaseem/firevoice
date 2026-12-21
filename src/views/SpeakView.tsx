@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { modKey } from "@/lib/platform";
 import { motion } from "motion/react";
 import { AudioLines, Clock, Gauge, ListPlus, Mic2, Palette, Repeat, Square, Zap } from "@/components/icons";
 import { useCreateJob, useEngines, useHealth, useOptions, useStyles, useEngineName } from "@/lib/api/hooks";
@@ -148,7 +149,7 @@ export function SpeakView() {
                 Stop <span className="ml-1 text-[11px] opacity-60">Esc</span>
               </Button>
             ) : (
-              <Tooltip content="Render the whole script: every sentence checked and mastered" shortcut="Ctrl ↵">
+              <Tooltip content="Render the whole script: every sentence checked and mastered" shortcut={`${modKey} ↵`}>
                 <Button size="lg" variant="primary" onClick={go} disabled={!canRender} leading={<AudioLines className="size-[18px]" />} className="min-w-44">
                   {state.phase === "done" ? "Render again" : "Render"}
                 </Button>

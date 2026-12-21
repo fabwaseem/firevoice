@@ -78,7 +78,8 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             enabled: false,
-            hotkey: "Ctrl+Alt+Space".into(),
+            // macOS uses Control-Option-Space to switch keyboard languages
+            hotkey: if cfg!(target_os = "macos") { "Ctrl+Shift+Space" } else { "Ctrl+Alt+Space" }.into(),
             activation: "toggle".into(),
             mode: "onstop".into(),
             language: "auto".into(),
@@ -378,7 +379,12 @@ fn input_device(name: &str) -> Result<cpal::Device, String> {
 
 /// Read the microphone until `stop`: 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
 /// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
+/// Whether the microphone delivered any sound since it was opened. A working microphone never gives exact silence
+/// (there is always some noise); macOS gives exactly that, and no error, when FireVoice is not allowed to use it.
+static MIC_HEARD: AtomicBool = AtomicBool::new(false);
+
 fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedSender<Vec<u8>>, level: Arc<AtomicU32>) -> Result<u32, String> {
+    MIC_HEARD.store(false, Ordering::Relaxed);
     let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
     let give_up = stop.clone();
     thread::Builder::new()
@@ -393,6 +399,9 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
                     let mut out = Vec::with_capacity(512);
                     let rms = mix.push(frames, &mut out);
                     level.store(rms.to_bits(), Ordering::Relaxed);
+                    if rms > 0.0 {
+                        MIC_HEARD.store(true, Ordering::Relaxed);
+                    }
                     if !out.is_empty() {
                         let _ = audio.send(out.iter().flat_map(|s| s.to_le_bytes()).collect());
                     }
@@ -946,7 +955,22 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
                     "ms": ms,
                 }),
             ),
-            Ok(None) => crate::cloud::track(&app, "dictation.empty", serde_json::json!({ "wake": by_wake, "app": app_name, "ms": ms })),
+            Ok(None) => {
+                crate::cloud::track(&app, "dictation.empty", serde_json::json!({ "wake": by_wake, "app": app_name, "ms": ms }));
+                // macOS: pure silence for over a second means the microphone is not allowed, not that nobody spoke
+                #[cfg(target_os = "macos")]
+                if ms > 1200 && !MIC_HEARD.load(Ordering::Relaxed) {
+                    show_overlay(&app, false);
+                    emit_state(
+                        &app,
+                        Phase::Error,
+                        Some("FireVoice cannot hear the microphone. Allow it in System Settings > Privacy & Security > Microphone, then try again.".into()),
+                    );
+                    let _ = std::process::Command::new("open")
+                        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+                        .spawn();
+                }
+            }
             Err(e) => crate::cloud::track(&app, "dictation.error", serde_json::json!({ "error": e.chars().take(200).collect::<String>(), "app": app_name })),
         }
         *lock(&app.state::<Dictation>().session) = None;
