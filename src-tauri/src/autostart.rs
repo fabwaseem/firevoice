@@ -329,11 +329,21 @@ mod os {
         s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
     }
 
+    /// The app's bundle id (tauri.conf.json "identifier").
+    const BUNDLE_ID: &str = "app.fabwaseem.firevoice";
+
+    /// Started through Launch Services by bundle id, not by the path of this run: a copy opened from the disk image or
+    /// from Downloads runs from a temporary path (/Volumes, App Translocation) that is gone at the next login, and an
+    /// app moved to Applications later is still found.
     fn entry() -> Option<String> {
-        let program = super::program()?;
+        // only a bundled app has a bundle id to be found by (a development build runs a bare binary)
+        let bundled = super::program()?.to_string_lossy().contains(".app/Contents/MacOS/");
+        if !bundled {
+            return None;
+        }
         Some(format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>{LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>{}</string>\n    <string>{}</string>\n  </array>\n  <key>RunAtLoad</key><true/>\n  <key>ProcessType</key><string>Interactive</string>\n</dict>\n</plist>\n",
-            xml(&program.to_string_lossy()),
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>{LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>/usr/bin/open</string>\n    <string>-b</string>\n    <string>{}</string>\n    <string>--args</string>\n    <string>{}</string>\n  </array>\n  <key>RunAtLoad</key><true/>\n  <key>ProcessType</key><string>Interactive</string>\n</dict>\n</plist>\n",
+            xml(BUNDLE_ID),
             super::FLAG
         ))
     }

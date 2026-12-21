@@ -1,8 +1,6 @@
 import { Monitor, Moon, Sun } from "@/components/icons";
 import { Card, CardBody, CardHeader, Label, Segmented, Select, Switch } from "@/components/ui";
-import { useSettings, type Settings, type Theme } from "@/stores/settings";
-
-const FORMATS: Settings["format"][] = ["mp3", "wav", "flac", "ogg", "opus", "m4a"];
+import { AUDIO_FORMATS as FORMATS, useSettings, type Settings, type Theme } from "@/stores/settings";
 
 export function AppearanceSection() {
   const theme = useSettings((s) => s.theme);

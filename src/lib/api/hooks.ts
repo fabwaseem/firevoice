@@ -137,7 +137,9 @@ export function useHealth() {
   return useQuery({
     queryKey: [...qk.health, server],
     queryFn: api.health,
-    refetchInterval: (q) => (q.state.status === "error" ? 3000 : 15000),
+    // while the engine starts, ask twice a second so the app opens the moment it is up (local and cheap: a refused
+    // connection answers at once); after half a minute of no answer, every 3 s
+    refetchInterval: (q) => (q.state.status === "error" ? (q.state.errorUpdateCount < 60 ? 500 : 3000) : 15000),
     retry: false,
     staleTime: 5000,
   });

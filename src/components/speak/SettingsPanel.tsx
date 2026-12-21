@@ -3,7 +3,7 @@ import { AudioWaveform, ChevronDown, Dices, FileAudio, Languages, MessageSquareT
 import type { Engine, Style } from "@/lib/api/types";
 import { useShallow } from "zustand/react/shallow";
 import { useStudio } from "@/stores/studio";
-import { useSettings } from "@/stores/settings";
+import { AUDIO_FORMATS, useSettings } from "@/stores/settings";
 import { Badge, Button, Label, LabeledSlider, Select, Switch, Textarea, Tooltip } from "@/components/ui";
 import { cn, langName } from "@/lib/utils";
 import { ParamControl } from "./ParamControl";
@@ -171,7 +171,7 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
           <div>
             <Label icon={<FileAudio />}>Format</Label>
             <Select size="sm" value={format} onChange={(v) => setSettings({ format: v as typeof format })} ariaLabel="Output format"
-              options={["mp3", "wav", "flac", "ogg", "opus", "m4a"].map((f) => ({ value: f, label: f.toUpperCase() }))} />
+              options={AUDIO_FORMATS.map((f) => ({ value: f, label: f.toUpperCase() }))} />
           </div>
           <div>
             <Label icon={<AudioWaveform />}>Sample rate</Label>

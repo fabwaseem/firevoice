@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isMac } from "@/lib/platform";
 import { persist } from "zustand/middleware";
 import { inTauri } from "@/lib/backend";
 
@@ -48,6 +49,11 @@ export function normaliseServerUrl(raw: string | null | undefined): string {
   }
 }
 
+/** The formats a render can be saved in. Safari's engine (the Mac app) cannot play Ogg or Opus, so the Mac does not
+ * offer them: a render in either would not play in the app. Defined before the store: saved settings are read while
+ * it is created, and a list not yet defined then made that read fail and every setting fall back to its default. */
+export const AUDIO_FORMATS: Settings["format"][] = isMac ? ["mp3", "wav", "flac", "m4a"] : ["mp3", "wav", "flac", "ogg", "opus", "m4a"];
+
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
@@ -85,7 +91,13 @@ export const useSettings = create<Settings>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
         // the app always runs and talks to its own engine (older versions let you point it elsewhere or add a key)
-        return { ...current, ...p, serverUrl: DEFAULT_SERVER, token: "", manageBackend: true };
+        let format = p.format;
+        try {
+          if (!format || !AUDIO_FORMATS.includes(format)) format = current.format;
+        } catch {
+          // never lose the saved settings over a check: a failed load keeps the defaults and writes them back
+        }
+        return { ...current, ...p, format: format ?? current.format, serverUrl: DEFAULT_SERVER, token: "", manageBackend: true };
       },
     },
   ),
