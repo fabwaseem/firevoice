@@ -248,7 +248,7 @@ export function SystemSection() {
               .filter((v) => !v.removable)
               .map((v) => (
                 <div key={v.mount} className="text-[13px]">
-                  {v.mount} <span className="text-muted">· {fmtGb(v.available_bytes)} free of {fmtGb(v.total_bytes)}{v.kind !== "unknown" ? `, ${v.kind.toUpperCase()}` : ""}</span>
+                  {v.mount} <span className="text-muted">, {fmtGb(v.available_bytes)} free of {fmtGb(v.total_bytes)}{v.kind !== "unknown" ? `, ${v.kind.toUpperCase()}` : ""}</span>
                 </div>
               ))}
           </Row>

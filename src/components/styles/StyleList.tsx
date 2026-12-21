@@ -42,7 +42,6 @@ function Group({ title, items, selected, onSelect }: { title: string; items: Sty
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className={cn("truncate text-[13.5px] font-semibold", on ? "text-fire" : "text-ink")}>{s.title || s.name}</span>
-                    <span className="truncate font-mono text-[11px] text-faint">{s.name}</span>
                   </span>
                   <span className="mt-0.5 block truncate text-[12px] text-muted">{s.description ? truncate(s.description, 70) : s.instruct ? truncate(s.instruct, 70) : "—"}</span>
                 </span>

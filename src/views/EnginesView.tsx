@@ -31,7 +31,7 @@ export function EnginesView() {
       {gpu.name}
       {gpu.vram_total_gb != null && gpu.vram_free_gb != null && (
         <>
-          {" "}· <span className="tabular">{fmtGB(gpu.vram_free_gb)}</span> free of <span className="tabular">{fmtGB(gpu.vram_total_gb)}</span> GPU memory
+          {" "}has <span className="tabular">{fmtGB(gpu.vram_free_gb)}</span> free of <span className="tabular">{fmtGB(gpu.vram_total_gb)}</span> GPU memory
         </>
       )}
     </>

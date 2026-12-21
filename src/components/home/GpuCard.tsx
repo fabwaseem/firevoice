@@ -68,7 +68,7 @@ export function GpuCard() {
             <VramRing used={used} total={total} />
             <dl className="grid flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
               <dt className="text-muted">In use</dt>
-              <dd className="font-medium tabular text-ink">
+              <dd className="font-medium whitespace-nowrap tabular text-ink">
                 {fmtGB(used)} <span className="text-faint">of {fmtGB(total)}</span>
               </dd>
               <dt className="text-muted">Default</dt>

@@ -88,7 +88,7 @@ export function StyleEditor({ target, onSaved, onDeleted }: { target: EditorTarg
           ) : (
             <>
               <h2 className="truncate text-[17px] font-semibold tracking-[-0.01em] text-ink">{draft.title || draft.name}</h2>
-              <code className="font-mono text-[12px] text-muted">{draft.name}</code>
+              <span className="truncate text-[12.5px] text-faint" title="The name scripts and the API use">{draft.name}</span>
               {readOnly ? (
                 <Badge>
                   <Lock className="size-3" /> Built-in

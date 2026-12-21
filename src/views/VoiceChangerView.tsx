@@ -111,7 +111,7 @@ export function VoiceChangerView() {
                     {check.verdict === "good" ? "Clean recording" : check.verdict === "poor" ? "Noisy recording" : "Usable recording"}
                   </Badge>
                   <span className="text-muted">{check.duration}s</span>
-                  {check.notes.map((n) => <span key={n} className="text-muted">· {n}</span>)}
+                  {check.notes.map((n) => <span key={n} className="text-muted">{n}</span>)}
                 </div>
               )}
             </div>
