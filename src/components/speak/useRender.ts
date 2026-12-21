@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errMessage } from "@/lib/api/hooks";
 import type { TTSRequest, WordTime } from "@/lib/api/types";
-import { blobFromBase64 } from "@/lib/audio";
 import { usePlayer, type Track } from "@/stores/player";
 import { useSettings } from "@/stores/settings";
 import { uid, truncate } from "@/lib/utils";
@@ -80,7 +79,7 @@ export function useRender() {
     const { autoPlay } = useSettings.getState();
     try {
       const r = await api.ttsJson(req, ac.signal);
-      const blob = blobFromBase64(r.audio_base64, r.format);
+      const blob = r.blob;
       const track: Track = {
         id: uid(),
         ...trackMeta(req, r.engine),

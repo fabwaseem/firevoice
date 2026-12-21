@@ -373,8 +373,12 @@ export interface DesignBatch {
 // ---------------------------------------------------------------- dialogue
 export interface DialogueTurn { speaker: string; voice?: string; text: string; start: number; end: number }
 export interface DialogueParse { turns: { speaker: string; text: string }[]; speakers: string[]; cast: Record<string, { voice?: string; style?: string }> }
+/** The dialogue mix as returned to the page: the audio as a Blob. */
+export type DialogueMix = Omit<DialogueResult, "audio_url"> & { blob: Blob };
+
 export interface DialogueResult {
-  audio_base64: string;
+  /** where to fetch the mix as bytes (response "ref") */
+  audio_url: string;
   format: string;
   duration: number;
   sample_rate: number;
@@ -483,8 +487,12 @@ export interface WordTime {
   end: number;
 }
 
+/** A whole render as returned to the page: the audio as a Blob. */
+export type TTSResult = Omit<TTSJson, "audio_url"> & { blob: Blob };
+
 export interface TTSJson {
-  audio_base64: string;
+  /** where to fetch the audio as bytes (response "ref") */
+  audio_url: string;
   format: string;
   engine: string;
   voice: string;

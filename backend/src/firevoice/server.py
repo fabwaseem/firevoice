@@ -251,7 +251,7 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         tail_ms: int = Field(280, ge=0, le=5000)
         format: Literal["wav", "mp3", "flac", "ogg", "opus", "m4a", "pcm16"] = "mp3"
         sample_rate: Optional[int] = Field(None, ge=8000, le=96000, description="resample the output; null = engine native")
-        response: Literal["audio", "json"] = "audio"
+        response: Literal["audio", "json", "ref"] = Field("audio", description="audio = the file; json = details with the audio as base64; ref = details with a link (audio_url) to fetch the audio once as binary")
         dictionary: Optional[Union[list[dict[str, Any]], dict[str, str]]] = Field(
             None, description='extra pronunciation rules for this request: [{"match": "SQL", "say": "sequel"}] or {"SQL": "sequel"}')
         keep_takes: bool = Field(False, description="keep every take of every passage; the response names the kept render "
@@ -350,7 +350,7 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         seed: int = 1234
         lufs: Optional[float] = -16.0
         format: Literal["wav", "mp3", "flac", "ogg", "opus", "m4a"] = "mp3"
-        response: Literal["audio", "json", "zip"] = Field("audio", description="audio = the mix; json = mix, turns, words (stems with stems=true); zip = mix, stems, subtitles, turns")
+        response: Literal["audio", "json", "ref", "zip"] = Field("audio", description="audio = the mix; json = mix, turns, words (stems with stems=true); ref = the same details with a link (audio_url) to the mix as binary; zip = mix, stems, subtitles, turns")
         stems: bool = False
         save: bool = Field(True, description="keep the result in History (default); false skips it")
 
@@ -788,6 +788,31 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
     def style_delete(name: str):
         return svc.style_remove(name)
 
+    # ------------------------------------------------------------------ results fetched as binary
+    # A long render sent as base64 inside JSON is a string a third bigger than the file, which the window then parses
+    # and turns back into bytes on the thread that draws it: seconds of freeze on a slow computer for a long render.
+    # With response=ref the details come as JSON and the audio is kept here, to be fetched once as plain bytes.
+    import collections
+    import secrets
+    results: "collections.OrderedDict[str, tuple[bytes, str]]" = collections.OrderedDict()
+    results_lock = threading.Lock()
+
+    def keep_result(data: bytes, fmt: str) -> str:
+        rid = secrets.token_urlsafe(12)
+        with results_lock:
+            results[rid] = (data, A.media_type(fmt))
+            while len(results) > 6:          # the last few only: they are fetched right after the render
+                results.popitem(last=False)
+        return f"/api/v1/results/{rid}"
+
+    @app.get("/api/v1/results/{rid}", dependencies=deps, tags=["tts"])
+    def result_audio(rid: str):
+        with results_lock:
+            hit = results.get(rid)
+        if hit is None:
+            raise FireVoiceError("not_found", "This result is no longer kept: render it again, or open it from History.")
+        return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "no-store"})
+
     # ------------------------------------------------------------------ tts
     async def render_until_disconnect(request, req):
         """Render in the thread pool, and cancel the render (dropping its queued GPU work) if the client goes away."""
@@ -809,6 +834,8 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         data = await run_in_threadpool(svc.encode, r, body.format, body.sample_rate)
         if body.response == "json":
             return {"audio_base64": base64.b64encode(data).decode(), "format": body.format, **r.info()}
+        if body.response == "ref":
+            return {"audio_url": keep_result(data, body.format), "format": body.format, **r.info()}
         return Response(data, media_type=A.media_type(body.format), headers=info_headers(r))
 
     @app.post("/api/v1/tts/stream", dependencies=deps, tags=["tts"])
@@ -1598,8 +1625,9 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         hh = {"X-History-Id": hid, "Access-Control-Expose-Headers": "X-History-Id, X-Duration, X-Sample-Rate"} if hid else {}
         if body.response == "audio":
             return Response(mix, media_type=A.media_type(body.format), headers={"X-Duration": str(dur), "X-Sample-Rate": str(d["sr"]), **hh})
-        if body.response == "json":
-            out = {"audio_base64": base64.b64encode(mix).decode(), "format": body.format, "duration": dur, "sample_rate": d["sr"],
+        if body.response in ("json", "ref"):
+            audio = {"audio_url": keep_result(mix, body.format)} if body.response == "ref" else {"audio_base64": base64.b64encode(mix).decode()}
+            out = {**audio, "format": body.format, "duration": dur, "sample_rate": d["sr"],
                    "turns": d["turns"], "words": d["words"], "cast": d["cast"], "history_id": hid}
             if body.stems:
                 out["stems"] = {n: base64.b64encode(svc.encode(a, body.format, sr=d["sr"])).decode() for n, a in d["stems"].items()}

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Timer, Users } from "@/components/icons";
 import { api } from "@/lib/api/client";
 import { errMessage, useHealth, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
-import type { DialogueResult } from "@/lib/api/types";
+import type { DialogueMix } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { useStudio } from "@/stores/studio";
 import { useActsStyles } from "@/lib/styles";
@@ -34,7 +34,7 @@ export function DialogueView() {
   const [turnsCount, setTurnsCount] = useSessionState("dialogue.turnsCount", 0);
   const [gap, setGap] = useSessionState("dialogue.gap", 350);
   const [busy, setBusy] = useSessionState<string | null>("dialogue.busy", null);
-  const [result, setResult] = useSessionState<(DialogueResult & { url: string; blob: Blob }) | null>("dialogue.result", null);
+  const [result, setResult] = useSessionState<(DialogueMix & { url: string }) | null>("dialogue.result", null);
   const [now, setNow] = useState(0);
   const player = useRef<HTMLAudioElement>(null);
   const preview = useRef<HTMLAudioElement | null>(null);
@@ -89,9 +89,8 @@ export function DialogueView() {
   const render = async () => {
     setBusy("render");
     try {
-      const r = await api.dialogue({ ...body(), format: "mp3", response: "json" });
-      const blob = new Blob([Uint8Array.from(atob(r.audio_base64), (c) => c.charCodeAt(0))], { type: "audio/mpeg" });
-      setResult({ ...r, blob, url: URL.createObjectURL(blob) });
+      const r = await api.dialogue({ ...body(), format: "mp3" });
+      setResult({ ...r, url: URL.createObjectURL(r.blob) });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
       toast.error(errMessage(e));

@@ -116,6 +116,14 @@ def test_tts_formats_and_json(c):
     j = c.post("/api/v1/tts", json={"text": "Hello there. Second sentence here.", "voice": DESIGN, "response": "json", "validate": False,
                                     "style": "storyteller", "pace": 1.1, "style_overrides": {"pause": 1.3}, "lufs": None}).json()
     assert j["audio_base64"] and j["words"] and j["engine"] == "null" and j["style"] == "storyteller"
+    # response=ref: the details, and the audio fetched once as plain bytes from audio_url
+    j = c.post("/api/v1/tts", json={"text": "Hello there. Second sentence here.", "voice": DESIGN, "response": "ref", "format": "wav",
+                                    "validate": False}).json()
+    assert "audio_base64" not in j and j["words"] and j["audio_url"].startswith("/api/v1/results/")
+    a = c.get(j["audio_url"])
+    assert a.status_code == 200 and a.headers["content-type"].startswith("audio/wav")
+    assert abs(sf.info(io.BytesIO(a.content)).duration - j["duration"]) < 0.05
+    assert c.get("/api/v1/results/not-a-result").status_code == 404
 
 
 def test_tts_errors(c):
