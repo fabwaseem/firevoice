@@ -15,7 +15,16 @@ export interface BackendInfo {
   installed_version: string | null;
   running: boolean;
   pid: number | null;
+  /** the port it listens on: 8787, or another free one when a different program holds 8787 */
   port: number | null;
+  /** what every request to it must carry (Authorization: Bearer, or ?token=); null while it is not running */
+  token: string | null;
+  /** it ended on its own and the app is starting it again */
+  restarting: boolean;
+  /** restarts after a crash in the last ten minutes */
+  restarts: number;
+  /** how it ended the last time it ended on its own */
+  last_exit: string | null;
   log_path: string;
   runtime_dir: string;
   setup_running: boolean;

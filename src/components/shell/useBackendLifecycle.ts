@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useHealth } from "@/lib/api/hooks";
 import { inTauri, localPort } from "@/lib/backend";
 import { useBackend } from "@/stores/backend";
@@ -19,9 +20,10 @@ export function useBackendLifecycle() {
   const { phase, info } = useBackend();
   const tried = useRef(false);
 
-  // Once per launch: if nothing answers, start (or set up, or update) the engine.
+  // Once per launch: start (or set up, or update) the engine, unless the one this app started is running already (the
+  // window was reloaded). Whatever else answers on port 8787 is not it, and does not know its key.
   useEffect(() => {
-    if (!active || tried.current || health.isLoading || health.isSuccess) return;
+    if (!active || tried.current) return;
     tried.current = true;
     void (async () => {
       const st = useBackend.getState();
@@ -40,7 +42,40 @@ export function useBackendLifecycle() {
       // first run: the quick part of the setup starts right away, while the welcome screen is still up
       if (i.mode === "bundled") return st.runSetup();
     })();
-  }, [active, health.isLoading, health.isSuccess]);
+  }, [active]);
+
+  // Talk to the engine this app started, where it actually listens (another port when 8787 was taken, or after a
+  // restart) and with its key; every request made without them is asked again.
+  const qc = useQueryClient();
+  const port = info?.running ? info.port : null;
+  const token = info?.running ? (info.token ?? "") : null;
+  useEffect(() => {
+    if (!active || port == null || token == null) return;
+    const s = useSettings.getState();
+    const serverUrl = `http://127.0.0.1:${port}`;
+    if (s.serverUrl === serverUrl && s.token === token) return;
+    s.set({ serverUrl, token });
+    void qc.invalidateQueries();
+  }, [active, port, token, qc]);
+
+  // The engine answers again after it was unreachable (restarted after a crash, or started late): every page that
+  // failed meanwhile loads again by itself, instead of showing "could not load" until the user presses Try again.
+  const wasDown = useRef(false);
+  useEffect(() => {
+    if (health.isError) wasDown.current = true;
+    else if (health.isSuccess && wasDown.current) {
+      wasDown.current = false;
+      void qc.invalidateQueries();
+    }
+  }, [health.isError, health.isSuccess, qc]);
+  // A restart can be over between two health checks: a new engine process is the sure sign, so ask again then too.
+  const lastPid = useRef<number | null>(null);
+  const pid = info?.running ? info.pid : null;
+  useEffect(() => {
+    if (pid == null) return;
+    if (lastPid.current != null && lastPid.current !== pid) void qc.invalidateQueries();
+    lastPid.current = pid;
+  }, [pid, qc]);
 
   // Once the engine answers, install the rest (torch and the voice libraries) in the background, or resume a download
   // an earlier run left half way. The app stays usable; BackgroundSetup shows the progress.
@@ -71,7 +106,8 @@ export function useBackendLifecycle() {
   }, [active, health.isSuccess, info, phase]);
 
   // Watch the process the app started: one that exits (crashes) is reported within seconds.
-  const watching = active && (phase === "starting" || (phase === "idle" && !!info?.running));
+  // and one the app is starting again after a crash is followed until it runs (it may come back on another port)
+  const watching = active && (phase === "starting" || (phase === "idle" && (!!info?.running || !!info?.restarting)));
   useEffect(() => {
     if (!watching) return;
     const t = setInterval(() => void useBackend.getState().refresh(), phase === "starting" ? 2000 : 5000);

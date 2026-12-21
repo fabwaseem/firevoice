@@ -210,6 +210,39 @@ def test_auth(svc):
     assert c.get("/api/v1/voices", params={"token": "s3cret"}).status_code == 200
 
 
+def test_loopback_only_refuses_other_host_names(svc):
+    """DNS rebinding: a page whose domain resolves to 127.0.0.1 sends its own name as Host, and is refused."""
+    c = TestClient(create_app(svc, loopback_only=True), base_url="http://127.0.0.1:8787")
+    assert c.get("/health").status_code == 200
+    for host in ("localhost:8787", "LOCALHOST", "[::1]:8787", "127.0.0.1"):
+        assert c.get("/health", headers={"host": host}).status_code == 200, host
+    for host in ("evil.example", "evil.example:8787", "127.0.0.1.evil.example", "192.168.1.20:8787", ""):
+        r = c.get("/api/v1/voices", headers={"host": host})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "bad_request", host
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/api/v1/tts/ws", headers={"host": "evil.example"}) as ws:
+            ws.receive_text()
+    # off by default: a server on a network address (with its token) answers whatever name it is reached by
+    assert TestClient(create_app(svc), base_url="http://firevoice.lan").get("/health").status_code == 200
+
+
+def test_host_name_parsing():
+    from firevoice.server import _host_name
+    assert _host_name("127.0.0.1:8787") == "127.0.0.1"
+    assert _host_name("[::1]:8787") == "::1" and _host_name("[::1]") == "::1"
+    assert _host_name("LocalHost") == "localhost"
+    assert _host_name("::1") == "::1"   # a bare IPv6 address is not split at its colons
+
+
+def test_ffmpeg_setting_takes_only_ffmpeg(c, tmp_path):
+    other = tmp_path / "calc.exe"
+    other.write_bytes(b"MZ")
+    r = c.put("/api/v1/system/settings", json={"ffmpeg": str(other)})
+    assert r.status_code == 400 and "is not ffmpeg" in r.json()["error"]["message"]
+    assert c.put("/api/v1/system/settings", json={"ffmpeg": str(tmp_path / "ffmpeg.exe")}).status_code == 400   # missing
+
+
 def test_elevenlabs_compat(c):
     r = c.post("/v1/text-to-speech/default", json={"text": "Hello world, this is a test.", "voice_settings": {"stability": 0.4, "style": 0.6}})
     assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and len(r.content) > 1000

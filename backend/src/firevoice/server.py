@@ -153,7 +153,7 @@ def _check_signatures(app) -> None:
                                            f"is annotated {p.annotation!r}, which does not resolve ({e}); pass the type to _expose()") from None
 
 
-def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Optional[list[str]] = None):
+def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Optional[list[str]] = None, loopback_only: bool = False):
     from fastapi import Body, Depends, FastAPI, File, Form, Query, Request, Security, UploadFile
     from fastapi.concurrency import run_in_threadpool
     from fastapi.exceptions import RequestValidationError
@@ -188,6 +188,8 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
     app.add_middleware(CORSMiddleware, allow_origins=cors_origins or [], allow_credentials=False, allow_methods=["*"], allow_headers=["*"],
                        allow_origin_regex=None if cors_origins else r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost|https?://tauri\.localhost|app://.*)$",
                        expose_headers=["X-Duration", "X-Sample-Rate", "X-Engine", "X-RTF", "X-Warnings", "X-Warning-Count", "X-Watermarked", "X-Seed", "X-License", "X-Render-Id", "X-Quality-Before", "X-Quality-After", "X-History-Id", "Content-Disposition"])
+    if loopback_only:
+        app.add_middleware(_LoopbackOnly)   # added last, so it runs first: nothing else sees a refused request
 
     # ------------------------------------------------------------------ errors + auth
     def err(code: str, message: str, status: Optional[int] = None):
@@ -530,6 +532,9 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
             p = Path(v)
             if k == "ffmpeg" and not p.is_file():
                 raise FireVoiceError("bad_request", f"ffmpeg not found at {v}")
+            # FireVoice runs this file for every conversion: only a program named ffmpeg is taken, never any file
+            if k == "ffmpeg" and p.stem.lower() != "ffmpeg":
+                raise FireVoiceError("bad_request", f"{p.name} is not ffmpeg: choose the ffmpeg program itself (ffmpeg{'.exe' if os.name == 'nt' else ''})")
             if k != "ffmpeg" and not p.is_dir():
                 raise FireVoiceError("bad_request", f"{k}: folder not found: {v}")
         stored = paths.save_settings(changes)
@@ -2023,6 +2028,62 @@ class _Either:
         return self.own.wait(timeout) or self.session.is_set()
 
 
+LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _host_name(header: str) -> str:
+    """The name in a Host header, without its port: "127.0.0.1:8787" → "127.0.0.1", "[::1]:8787" → "::1"."""
+    h = header.strip().lower()
+    if h.startswith("["):
+        return h[1:h.index("]")] if "]" in h else h
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+class _LoopbackOnly:
+    """On a server that listens only on this computer, answer only requests addressed to it by a loopback name.
+
+    A web page can make its own domain resolve to 127.0.0.1 (DNS rebinding); the browser then sends that domain as
+    Host and treats the answers as same-origin. Refusing every other Host closes that door, for plain requests and
+    WebSockets alike."""
+
+    def __init__(self, app, names=LOOPBACK_NAMES):
+        self.app, self.names = app, frozenset(names)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
+            if _host_name(host) not in self.names:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                from fastapi.responses import JSONResponse
+                body = {"error": {"code": "bad_request", "message": "this FireVoice server only answers requests addressed to 127.0.0.1 or localhost"}}
+                await JSONResponse(body, status_code=400)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def _exit_with(parent_pid: int, svc) -> None:
+    """Stop when the program that started this server is gone (the desktop app crashed or was killed), so no server and
+    no engine worker is left holding a port and graphics memory."""
+    import threading
+    import time
+
+    from .core.worker import _parent_alive
+
+    def loop():
+        while _parent_alive(parent_pid):
+            time.sleep(2.0)
+        print(f"the program that started FireVoice (pid {parent_pid}) is gone: stopping", flush=True)
+        threading.Timer(15.0, lambda: os._exit(0)).start()   # an engine that will not stop must not keep this alive
+        try:
+            svc.close()
+        finally:
+            os._exit(0)
+
+    threading.Thread(target=loop, daemon=True, name="parent-watch").start()
+
+
 def _same(given: Optional[str], expected: Optional[str]) -> bool:
     """Token check in constant time."""
     import hmac
@@ -2105,6 +2166,7 @@ def main(argv=None) -> int:
     p.add_argument("--token", default=None, help="require this API token (also FIREVOICE_API_KEY)")
     p.add_argument("--no-token", action="store_true", help="allow --host on a network address without a token (only on a network you trust)")
     p.add_argument("--cors", default=None, help="comma-separated allowed origins (default: localhost and the desktop app)")
+    p.add_argument("--parent-pid", type=int, default=0, help="stop when this process is gone (the desktop app passes its own)")
     p.add_argument("--asr-model", default="auto")
     p.add_argument("--asr-device", default="auto")
     p.add_argument("--log-level", default="warning", choices=["critical", "error", "warning", "info", "debug"])
@@ -2130,7 +2192,10 @@ def main(argv=None) -> int:
         t0 = time.time()
         svc.load(e)
         print(f"  {e} ready in {time.time() - t0:.0f}s", flush=True)
-    app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None)
+    parent = a.parent_pid or int(os.environ.get("FIREVOICE_PARENT_PID") or 0)
+    if parent:
+        _exit_with(parent, svc)
+    app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None, loopback_only=local)
     engine = svc.default_engine
     print(f"FireVoice API on http://{a.host}:{a.port}  (docs: http://{a.host}:{a.port}/docs, default engine {name_of(engine) if engine else '?'})", flush=True)
     try:

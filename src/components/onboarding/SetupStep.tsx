@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, Check, Cpu, FileText, Loader2, RotateCw } from "@/components/icons";
 import { backend } from "@/lib/backend";
-import { Button, Dialog, ProgressBar } from "@/components/ui";
+import { Button, Dialog, ProgressBar, LogText } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FEATURES, StepHeader } from "./OnboardingLayout";
 import { useFirstRunSetup, type Phase } from "./useFirstRunSetup";
@@ -111,7 +111,7 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
       )}
 
       <Dialog open={log != null} onOpenChange={(v) => !v && setLog(null)} title="Setup log" description="Technical details that help explain what went wrong." size="xl">
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed text-ink-2 select-text">{log || "(empty)"}</pre>
+        <LogText text={log} />
       </Dialog>
     </>
   );

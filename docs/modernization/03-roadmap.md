@@ -115,4 +115,5 @@ choice is made per engine from measurement, not assumed.
 |---|---|---|
 | Phase 1 and 2 documents | done | |
 | M1 native hardware detection and profiles | done | See [04-hardware-and-profiles.md](04-hardware-and-profiles.md). 50 Rust tests pass; the core type-checks for Windows, Linux x86-64 and both macOS targets. Checked in the running dev app on Windows (RTX 5080), every screen, with the onboarding run twice and three real renders. Measured live on Windows only. |
-| M2 supervisor, random port, per-launch token | next | |
+| M2 supervisor, port fallback, access token | done | See [05-backend-supervision-and-security.md](05-backend-supervision-and-security.md). The token is per installation, not per launch, so the user's own scripts keep working. 366 backend tests and 18 shell tests pass. Checked live on Windows: auth, DNS rebinding, crash restarts and their budget, port fallback, and no orphans after the app is killed. Process-group stopping on macOS and Linux is type-checked only. |
+| M3 typed IPC and error types | next | |

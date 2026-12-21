@@ -66,8 +66,9 @@ export const useBackend = create<BackendState>()((set, get) => ({
       const info = await backend.info();
       const prev = get();
       set({ info });
-      // A managed backend that exits on its own is reported right away instead of after the start timeout.
-      if (!info.running && !info.setup_running && !prev.stopRequested) {
+      // A managed backend that exits on its own is reported right away instead of after the start timeout, unless the
+      // app is starting it again (it only gives up after a few crashes in a row, and then this reports it).
+      if (!info.running && !info.restarting && !info.setup_running && !prev.stopRequested) {
         if (prev.phase === "starting" && prev.launched) {
           set({ phase: "failed", launched: false, error: "FireVoice's voice engine stopped while starting. The log usually says why." });
         } else if (prev.phase === "idle" && prev.info?.running) {

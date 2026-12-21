@@ -70,6 +70,8 @@ export const useSettings = create<Settings>()(
     {
       name: "firevoice.settings",
       version: 1,
+      // the engine's address and key come from the app each launch (useBackendLifecycle): the key is never stored here
+      partialize: ({ token: _token, ...rest }) => rest,
       // a bad address saved by an older version must not break the app on launch
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;

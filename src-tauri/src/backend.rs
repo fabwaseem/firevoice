@@ -23,9 +23,12 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use crate::supervise::{self, RestartBudget, PREFERRED_PORT};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -42,6 +45,17 @@ const FETCH_WHEELS: &str = include_str!("fetch_wheels.py");
 pub struct Backend {
     child: Mutex<Option<Child>>,
     port: Mutex<Option<u16>>,
+    /// The backend should be running: when it ends on its own it is started again, within `restarts`.
+    wanted: Mutex<bool>,
+    restarts: Mutex<RestartBudget>,
+    /// How the last backend process ended, when it ended on its own.
+    last_exit: Mutex<Option<String>>,
+    /// The token the running backend asks for (see `supervise::load_or_create_token`).
+    token: Mutex<Option<String>>,
+    /// Held while deciding to start a process, so a restart and the user's own start never start two.
+    spawning: Mutex<()>,
+    /// The thread that notices a backend that ended is running.
+    watching: AtomicBool,
     setup_running: Mutex<bool>,
     extras_running: Mutex<bool>,
     extras: Mutex<Extras>,
@@ -101,6 +115,14 @@ pub struct BackendInfo {
     running: bool,
     pid: Option<u32>,
     port: Option<u16>,
+    /// What every request to the running backend must send (Authorization: Bearer, or ?token=).
+    token: Option<String>,
+    /// It ended on its own and is being started again.
+    restarting: bool,
+    /// Restarts after a crash in the last ten minutes.
+    restarts: u32,
+    /// How it ended the last time it ended on its own.
+    last_exit: Option<String>,
     log_path: String,
     runtime_dir: String,
     setup_running: bool,
@@ -258,23 +280,21 @@ fn resolve(app: &AppHandle) -> (String, Option<PathBuf>, bool, bool) {
     ("none".into(), None, false, false)
 }
 
+/// Whether the process is still running. A process that ended stays in place until the watcher (`watch`) takes it,
+/// so the watcher sees every exit, however often the UI asks.
 fn alive(child: &mut Option<Child>) -> bool {
-    match child {
-        Some(c) => match c.try_wait() {
-            Ok(None) => true,
-            _ => {
-                *child = None;
-                false
-            }
-        },
-        None => false,
-    }
+    child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+}
+
+fn token_path(app: &AppHandle) -> PathBuf {
+    app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FireVoice")).join("api-token")
 }
 
 fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
     let (mode, python, ready, full_ready) = resolve(app);
     let mut child = lock(&st.child);
     let running = alive(&mut child);
+    let wanted = *lock(&st.wanted);
     let r = recipe(app);
     BackendInfo {
         mode,
@@ -285,8 +305,12 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
         bundled_api_version: r.as_ref().map(|r| r.api_version),
         installed_version: installed(app).map(|i| i.version),
         running,
-        pid: child.as_ref().map(|c| c.id()),
+        pid: if running { child.as_ref().map(|c| c.id()) } else { None },
         port: if running { *lock(&st.port) } else { None },
+        token: if running { lock(&st.token).clone() } else { None },
+        restarting: wanted && !running,
+        restarts: lock(&st.restarts).used() as u32,
+        last_exit: lock(&st.last_exit).clone(),
         log_path: log_path(app).display().to_string(),
         runtime_dir: runtime_dir(app).display().to_string(),
         setup_running: *lock(&st.setup_running),
@@ -303,13 +327,22 @@ pub fn backend_info(app: AppHandle, st: State<Backend>) -> BackendInfo {
 #[tauri::command]
 pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> Result<BackendInfo, String> {
     {
-        let mut child = lock(&st.child);
-        if alive(&mut child) {
-            drop(child);
-            return Ok(info(&app, &st));
+        let _deciding = lock(&st.spawning);
+        if !alive(&mut lock(&st.child)) {
+            // started by the user (or the app on launch): a full restart budget again
+            lock(&st.restarts).reset();
+            spawn(&app, &st, port.unwrap_or(PREFERRED_PORT))?;
         }
+        *lock(&st.wanted) = true;
     }
-    let (mode, python, ready, _) = resolve(&app);
+    watch(&app);
+    Ok(info(&app, &st))
+}
+
+/// Start one backend process: on `preferred` when that port is free (another free port otherwise), asking for the
+/// installation's token, and told to stop by itself when this app is gone.
+fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
+    let (mode, python, ready, _) = resolve(app);
     let python = python.ok_or("FireVoice's voice engine is not set up on this computer yet. Restart FireVoice to set it up.")?;
     if !ready {
         return Err(if mode == "bundled" {
@@ -319,8 +352,15 @@ pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> R
             "FireVoice could not find the files it needs to start its voice engine. Restart FireVoice to set it up again.".into()
         });
     }
-    let port = port.unwrap_or(8787);
-    let log = log_path(&app);
+    let token = supervise::load_or_create_token(&token_path(app)).map_err(|e| {
+        log::error!("no API token at {}: {e}", token_path(app).display());
+        format!("FireVoice could not create the key its voice engine needs ({e}).")
+    })?;
+    let port = supervise::choose_port(preferred);
+    if port != preferred {
+        log::warn!("port {preferred} is in use by another program: the backend uses port {port}");
+    }
+    let log = log_path(app);
     // keep one older log; a log never grows past about 5 MB
     if fs::metadata(&log).map(|m| m.len() > 5_000_000).unwrap_or(false) {
         let _ = fs::rename(&log, log.with_extension("log.1"));
@@ -333,6 +373,11 @@ pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> R
     cmd.args(["-X", "utf8", "-c", "import sys; from firevoice.server import main; sys.exit(main())", "--port", &port.to_string()])
         .env("PYTHONUNBUFFERED", "1")
         .env("FIREVOICE_DESKTOP", "1")
+        // the token goes in the environment, which only this user can read, not on the command line, which every
+        // user of the computer can see
+        .env("FIREVOICE_API_KEY", &token)
+        // the server stops by itself when this app is gone, even if it crashed and never called stop()
+        .env("FIREVOICE_PARENT_PID", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(f))
         .stderr(Stdio::from(err));
@@ -340,21 +385,86 @@ pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> R
         // the bundled runtime must not pick up a user's PYTHONPATH or PYTHONHOME
         cmd.env_remove("PYTHONPATH").env_remove("PYTHONHOME");
         // engine installs use the torch wheels the app downloaded instead of fetching them again
-        cmd.env("FIREVOICE_WHEELS", wheels_dir(&app));
+        cmd.env("FIREVOICE_WHEELS", wheels_dir(app));
         // and the same Python rules as the runtime: only Pythons uv downloads itself, kept in FireVoice's own folder
         // (an engine on Python 3.11 would otherwise land in uv's shared folder, or on a Python the user installed)
-        cmd.env("UV_PYTHON_INSTALL_DIR", runtime_dir(&app).join("python")).env("UV_PYTHON_PREFERENCE", "only-managed");
+        cmd.env("UV_PYTHON_INSTALL_DIR", runtime_dir(app).join("python")).env("UV_PYTHON_PREFERENCE", "only-managed");
     }
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    // the server and the engine workers it starts share one process group, so stopping it reaches all of them
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let child = cmd.spawn().map_err(|e| {
         log::error!("could not start {}: {e}", python.display());
         format!("FireVoice could not start its voice engine ({e}).")
     })?;
-    log::info!("FireVoice backend started, pid {}", child.id());
+    log::info!("FireVoice backend started, pid {}, port {port}", child.id());
     *lock(&st.child) = Some(child);
     *lock(&st.port) = Some(port);
-    Ok(info(&app, &st))
+    *lock(&st.token) = Some(token);
+    Ok(())
+}
+
+/// Notice a backend that ended on its own and start it again, waiting a little longer each time, until the restart
+/// budget is spent. One thread for the life of the app, started with the first backend.
+fn watch(app: &AppHandle) {
+    if app.state::<Backend>().watching.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(1));
+        let st = app.state::<Backend>();
+        // look and take in one go: a process started meanwhile is never taken for the one that ended
+        let ended = {
+            let mut child = lock(&st.child);
+            let ended = match child.as_mut().map(|c| c.try_wait()) {
+                Some(Ok(Some(status))) => Some(format!("ended ({status})")),
+                Some(Err(e)) => Some(format!("could not be watched ({e})")),
+                _ => None,
+            };
+            if ended.is_some() {
+                child.take();
+            }
+            ended
+        };
+        let Some(why) = ended else { continue };
+        log::warn!("FireVoice backend {why}");
+        note_in_log(&app, &format!("the backend {why}"));
+        *lock(&st.last_exit) = Some(why);
+        if !*lock(&st.wanted) {
+            continue;
+        }
+        let delay = lock(&st.restarts).next_delay(Instant::now());
+        let Some(delay) = delay else {
+            log::error!("FireVoice backend ended {} times in ten minutes: not starting it again", RestartBudget::MAX + 1);
+            note_in_log(&app, "it ended too often in ten minutes: FireVoice does not start it again by itself");
+            *lock(&st.wanted) = false;
+            continue;
+        };
+        thread::sleep(delay);
+        let _deciding = lock(&st.spawning);
+        // stopped by the user meanwhile, or already started again by them
+        if !*lock(&st.wanted) || alive(&mut lock(&st.child)) {
+            continue;
+        }
+        let port = lock(&st.port).unwrap_or(PREFERRED_PORT);
+        match spawn(&app, &st, port) {
+            Ok(()) => log::info!("FireVoice backend restarted ({} of {} restarts in ten minutes)", lock(&st.restarts).used(), RestartBudget::MAX),
+            Err(e) => {
+                log::error!("could not restart the backend: {e}");
+                *lock(&st.wanted) = false;
+            }
+        }
+    });
+}
+
+/// A line in backend.log (what "Show the log" shows) about something the app did to the backend.
+fn note_in_log(app: &AppHandle, text: &str) {
+    if let Ok(mut f) = OpenOptions::new().append(true).open(log_path(app)) {
+        let _ = writeln!(f, "===== {text} =====");
+    }
 }
 
 fn kill_tree(pid: u32) {
@@ -373,13 +483,36 @@ fn kill_tree(pid: u32) {
     }
 }
 
-/// Stop the managed server and its engine workers (they are its child processes).
+/// Send a signal to every process in a process group (the backend's: the server and its engine workers).
+#[cfg(unix)]
+fn signal_group(pgid: u32, signal: &str) {
+    let _ = Command::new("kill").args([format!("-{signal}"), "--".into(), format!("-{pgid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// End the backend process and every engine worker it started.
+fn terminate(c: &mut Child) {
+    #[cfg(windows)]
+    kill_tree(c.id());
+    #[cfg(unix)]
+    {
+        // ask first: the server stops its workers itself and frees their graphics memory; then make sure
+        signal_group(c.id(), "TERM");
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(5) && matches!(c.try_wait(), Ok(None)) {
+            thread::sleep(Duration::from_millis(100));
+        }
+        signal_group(c.id(), "KILL");
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
+/// Stop the managed server and its engine workers, and do not start it again.
 pub fn stop(st: &Backend) {
-    let mut guard = lock(&st.child);
-    if let Some(mut c) = guard.take() {
-        kill_tree(c.id());
-        let _ = c.kill();
-        let _ = c.wait();
+    *lock(&st.wanted) = false;
+    let child = lock(&st.child).take();
+    if let Some(mut c) = child {
+        terminate(&mut c);
         log::info!("FireVoice backend stopped");
     }
 }

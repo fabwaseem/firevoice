@@ -16,7 +16,7 @@ import { useDictation, useDictationLive, type DictationConfig } from "@/stores/d
 import { useResumeSetup } from "@/stores/firstrun";
 import { useSettings } from "@/stores/settings";
 import { useStudio } from "@/stores/studio";
-import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea } from "@/components/ui";
+import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea, LogText } from "@/components/ui";
 import { Logo } from "@/components/shell/Logo";
 import { cn } from "@/lib/utils";
 import { FEATURES, OnboardingFrame, StepHeader, Waveform, type StepInfo } from "./OnboardingLayout";
@@ -263,14 +263,23 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
   }, [ready]);
 
   const showLog = async () => setLog(await backend.logs(300).catch((e) => String(e)));
-  const retry = () => (info?.ready && !updating ? useBackend.getState().start() : useBackend.getState().runSetup());
+  // a set-up engine that ended on its own (not a setup that failed): trying again only starts it
+  const crashed = !!info?.ready && !!info.last_exit && !info.setup_running;
+  const retry = () => (crashed || (info?.ready && !updating) ? useBackend.getState().start() : useBackend.getState().runSetup());
 
   if (phase === "failed") {
     return (
       <>
-        <StepHeader eyebrow="Set up" title="Something stopped the setup">
-          Nothing is lost: try again, and FireVoice picks up where it left off.
-        </StepHeader>
+        {crashed ? (
+          // the engine was set up and ran, then kept ending: FireVoice started it again a few times before stopping
+          <StepHeader eyebrow="Voice engine" title="FireVoice's voice engine keeps stopping">
+            FireVoice started it again {info?.restarts ? `${info.restarts} ${info.restarts === 1 ? "time" : "times"}` : "by itself"}, and it stopped each time. Nothing is lost: the log usually says why, and Try again starts it once more.
+          </StepHeader>
+        ) : (
+          <StepHeader eyebrow="Set up" title="Something stopped the setup">
+            Nothing is lost: try again, and FireVoice picks up where it left off.
+          </StepHeader>
+        )}
         <div className="flex items-start gap-3 rounded-2xl bg-bad/10 px-4 py-3.5 text-[13.5px] text-bad">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span className="break-words">{error || "The setup did not finish."}</span>
@@ -391,7 +400,7 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
 function LogDialog({ log, onClose }: { log: string | null; onClose: () => void }) {
   return (
     <Dialog open={log != null} onOpenChange={(v) => !v && onClose()} title="Engine log" description="Technical details that help explain what went wrong." size="xl">
-      <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed text-ink-2 select-text">{log || "(empty)"}</pre>
+      <LogText text={log} />
     </Dialog>
   );
 }
