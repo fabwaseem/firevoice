@@ -41,12 +41,15 @@ if (!check) {
   process.exit(0);
 }
 
+// line endings aside: git may check these files out with CRLF on Windows
+const text = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+
 const want = list(out);
 const have = list(target);
 const problems = [
   ...want.filter((f) => !have.includes(f)).map((f) => `missing: ${f}`),
   ...have.filter((f) => !want.includes(f)).map((f) => `no longer in Rust: ${f}`),
-  ...want.filter((f) => have.includes(f) && readFileSync(join(out, f), "utf8") !== readFileSync(join(target, f), "utf8")).map((f) => `out of date: ${f}`),
+  ...want.filter((f) => have.includes(f) && text(join(out, f)) !== text(join(target, f))).map((f) => `out of date: ${f}`),
 ];
 rmSync(out, { recursive: true, force: true });
 if (problems.length) {
