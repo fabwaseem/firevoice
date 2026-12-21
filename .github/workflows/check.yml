@@ -29,7 +29,14 @@ jobs:
       # the app embeds the built page; an empty folder is enough to type-check
       - run: mkdir -p dist
         shell: bash
-      - run: cargo check --locked
+      # tauri.macos.conf.json turns on macOSPrivateApi; `tauri build` adds the matching tauri feature by itself, a plain
+      # cargo run must name it (tauri's build script refuses the mismatch)
+      - name: Features for this system
+        shell: bash
+        run: echo "FEATURES=${{ runner.os == 'macOS' && '--features tauri/macos-private-api' || '' }}" >> "$GITHUB_ENV"
+      - run: cargo check --locked $FEATURES
+        shell: bash
         working-directory: src-tauri
-      - run: cargo test --locked -q
+      - run: cargo test --locked -q $FEATURES
+        shell: bash
         working-directory: src-tauri
