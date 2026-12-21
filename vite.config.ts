@@ -30,7 +30,9 @@ export default defineConfig({
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari13",
+    // WebKit on macOS and Linux: syntax old enough for Safari 14 to parse, so a Mac that is too old gets the
+    // "update Safari" message from main.tsx instead of a blank window
+    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari14",
     minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     // Loaded from disk inside the desktop shell, so one larger bundle is fine.

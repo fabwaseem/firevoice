@@ -29,6 +29,7 @@ const HEARTBEAT_EVERY: u64 = 5; // flush rounds (5 minutes)
 
 /// What is kept between runs (cloud.json in the app's config folder).
 #[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
 struct Saved {
     /// None until the person answers the first-launch question
     consent: Option<bool>,
@@ -50,6 +51,8 @@ pub struct Cloud {
     http: reqwest::Client,
     base: String,
     busy: AtomicBool,
+    /// cloud.json has been read (see `ensure_loaded`)
+    loaded: Mutex<bool>,
 }
 
 impl Default for Cloud {
@@ -73,6 +76,7 @@ impl Default for Cloud {
             .to_string();
         Cloud {
             saved: Mutex::new(Saved::default()),
+            loaded: Mutex::new(false),
             queue: Mutex::new(Vec::new()),
             run: random_id(),
             http,
@@ -119,6 +123,8 @@ fn file(app: &AppHandle, name: &str) -> Option<PathBuf> {
 }
 
 fn save(app: &AppHandle) {
+    // never write before reading: an early save would replace the person's answer with "not answered"
+    ensure_loaded(app);
     let st = app.state::<Cloud>();
     let mut saved = lock(&st.saved).clone();
     // the install's token and the account's session are written encrypted (see `seal`)
@@ -540,26 +546,8 @@ pub fn report_error(app: &AppHandle, kind: &str, message: &str, stack: Option<&s
 /// Loads what was saved, counts the launch, and sends in the background every minute (with a heartbeat every five).
 pub fn start(app: &AppHandle) {
     crash_hook(app);
+    ensure_loaded(app);
     let st = app.state::<Cloud>();
-    if let Some(p) = file(app, "cloud.json") {
-        if let Ok(b) = std::fs::read(&p) {
-            let mut saved: Saved = serde_json::from_slice(&b).unwrap_or_default();
-            // a secret that cannot be decrypted (another Windows user, another computer) is dropped: the install
-            // registers again and the person signs in again
-            saved.token = saved.token.as_deref().and_then(unseal);
-            saved.session = saved.session.as_deref().and_then(unseal);
-            if saved.token.is_none() {
-                saved.install_id = None;
-                saved.reported = None;
-            }
-            if saved.session.is_none() {
-                saved.user = None;
-            }
-            *lock(&st.saved) = saved;
-            // re-save at once, so a file from before encryption is encrypted now
-            save(app);
-        }
-    }
     if let Some(p) = file(app, "cloud-queue.json") {
         if let Ok(b) = std::fs::read(&p) {
             let old: Vec<Value> = serde_json::from_slice(&b).unwrap_or_default();
@@ -584,9 +572,49 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Reads cloud.json once, before anything uses what it holds. setup() calls it, but the window is created before
+/// setup runs, and a page that loads fast asks for the status first: read too late, the saved answer looked like
+/// "not answered yet" and the usage question came back on every launch.
+fn ensure_loaded(app: &AppHandle) {
+    let st = app.state::<Cloud>();
+    let mut loaded = lock(&st.loaded);
+    if *loaded {
+        return;
+    }
+    *loaded = true;
+    if let Some(p) = file(app, "cloud.json") {
+        if let Ok(b) = std::fs::read(&p) {
+            let mut saved: Saved = serde_json::from_slice(&b).unwrap_or_else(|e| {
+                // a file this version cannot read whole still keeps the person's answer
+                log::warn!("cloud: {} is not fully readable ({e}); keeping the usage answer", p.display());
+                let consent = serde_json::from_slice::<Value>(&b).ok().and_then(|v| v.get("consent").and_then(Value::as_bool));
+                Saved { consent, ..Saved::default() }
+            });
+            // a secret that cannot be decrypted (another Windows user, another computer) is dropped: the install
+            // registers again and the person signs in again
+            saved.token = saved.token.as_deref().and_then(unseal);
+            saved.session = saved.session.as_deref().and_then(unseal);
+            if saved.token.is_none() {
+                saved.install_id = None;
+                saved.reported = None;
+            }
+            if saved.session.is_none() {
+                saved.user = None;
+            }
+            *lock(&st.saved) = saved;
+        }
+    }
+    drop(loaded);
+    // re-save at once, so a file from before encryption is encrypted now
+    if file(app, "cloud.json").map(|p| p.exists()).unwrap_or(false) {
+        save(app);
+    }
+}
+
 // ---------------------------------------------------------------- commands for the window
 
 fn status_value(app: &AppHandle) -> Value {
+    ensure_loaded(app);
     let st = app.state::<Cloud>();
     let s = lock(&st.saved);
     json!({
@@ -602,12 +630,14 @@ fn status_value(app: &AppHandle) -> Value {
 
 #[tauri::command]
 pub fn cloud_status(app: AppHandle) -> Value {
+    ensure_loaded(&app);
     status_value(&app)
 }
 
 /// What only the window knows (language, time zone, screen, graphics card): sent with the install's details.
 #[tauri::command]
 pub fn cloud_hello(app: AppHandle, info: Map<String, Value>) {
+    ensure_loaded(&app);
     let st = app.state::<Cloud>();
     {
         let mut s = lock(&st.saved);
@@ -623,6 +653,7 @@ pub fn cloud_hello(app: AppHandle, info: Map<String, Value>) {
 /// The answer to "share usage?", from the first-launch question or the Settings switch.
 #[tauri::command]
 pub async fn cloud_consent(app: AppHandle, on: bool) -> CommandResult<Value> {
+    ensure_loaded(&app);
     let st = app.state::<Cloud>();
     let was_registered = {
         let mut s = lock(&st.saved);
@@ -645,6 +676,7 @@ pub async fn cloud_consent(app: AppHandle, on: bool) -> CommandResult<Value> {
 
 #[tauri::command]
 pub fn cloud_track(app: AppHandle, name: String, props: Option<Value>) {
+    ensure_loaded(&app);
     let ok = name.len() <= 64 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_');
     if ok {
         track(&app, &name, props.unwrap_or(Value::Null));
@@ -653,12 +685,14 @@ pub fn cloud_track(app: AppHandle, name: String, props: Option<Value>) {
 
 #[tauri::command]
 pub fn cloud_error(app: AppHandle, message: String, stack: Option<String>) {
+    ensure_loaded(&app);
     report_error(&app, "ui", &message, stack.as_deref());
 }
 
 /// Erase everything this install sent, and stop sharing.
 #[tauri::command]
 pub async fn cloud_erase(app: AppHandle) -> CommandResult<Value> {
+    ensure_loaded(&app);
     let st = app.state::<Cloud>();
     if lock(&st.saved).token.is_some() {
         call(&app, reqwest::Method::DELETE, "/api/v1/installs/me", None).await?;
@@ -696,6 +730,7 @@ fn emit_login(app: &AppHandle, state: &str, message: Option<&str>) {
 /// approves, declines, or ten minutes pass (the result arrives as a "cloud-login" event).
 #[tauri::command]
 pub async fn cloud_login_start(app: AppHandle) -> CommandResult<Value> {
+    ensure_loaded(&app);
     // linking the install to the account needs the install registered (only when sharing is on)
     if sharing(&app) {
         ensure_registered(&app).await;
@@ -777,6 +812,7 @@ pub async fn cloud_login_start(app: AppHandle) -> CommandResult<Value> {
 
 #[tauri::command]
 pub fn cloud_login_cancel(app: AppHandle) {
+    ensure_loaded(&app);
     if let Some(s) = lock(&app.state::<Login>().current).take() {
         s.store(true, Ordering::Relaxed);
     }
@@ -784,6 +820,7 @@ pub fn cloud_login_cancel(app: AppHandle) {
 
 #[tauri::command]
 pub async fn cloud_sign_out(app: AppHandle) -> CommandResult<Value> {
+    ensure_loaded(&app);
     let _ = call(&app, reqwest::Method::POST, "/api/v1/auth/logout", None).await;
     {
         let st = app.state::<Cloud>();
@@ -799,6 +836,7 @@ pub async fn cloud_sign_out(app: AppHandle) -> CommandResult<Value> {
 /// website signs this app out).
 #[tauri::command]
 pub async fn cloud_me(app: AppHandle) -> CommandResult<Value> {
+    ensure_loaded(&app);
     if lock(&app.state::<Cloud>().saved).session.is_none() {
         return Ok(status_value(&app));
     }
@@ -822,6 +860,7 @@ pub async fn cloud_me(app: AppHandle) -> CommandResult<Value> {
 /// Opens a page of the website in the browser (only this site's account and privacy pages).
 #[tauri::command]
 pub fn cloud_open(app: AppHandle, page: String) -> CommandResult<()> {
+    ensure_loaded(&app);
     let path = match page.as_str() {
         "account" => "/account",
         "privacy" => "/privacy",
@@ -835,6 +874,7 @@ pub fn cloud_open(app: AppHandle, page: String) -> CommandResult<()> {
 /// Feedback from the app: sent with this install (and the account, when signed in).
 #[tauri::command]
 pub async fn cloud_feedback(app: AppHandle, kind: String, message: String, email: Option<String>, rating: Option<u8>) -> CommandResult<()> {
+    ensure_loaded(&app);
     if sharing(&app) {
         ensure_registered(&app).await;
     }
@@ -846,6 +886,7 @@ pub async fn cloud_feedback(app: AppHandle, kind: String, message: String, email
 /// The plan: { licensing: false, plan: "free" } while FireVoice is free.
 #[tauri::command]
 pub async fn cloud_license(app: AppHandle) -> CommandResult<Value> {
+    ensure_loaded(&app);
     match call(&app, reqwest::Method::GET, "/api/v1/license", None).await {
         Ok(v) => Ok(v),
         Err(f) if f.status == 0 => Ok(json!({ "licensing": false, "plan": "free", "offline": true })),
@@ -855,6 +896,7 @@ pub async fn cloud_license(app: AppHandle) -> CommandResult<Value> {
 
 #[tauri::command]
 pub async fn cloud_activate(app: AppHandle, key: String) -> CommandResult<Value> {
+    ensure_loaded(&app);
     if !ensure_registered(&app).await {
         return Err(CommandError::new(ErrorKind::Unsupported, "Turn on usage sharing in Settings to activate a key on this computer."));
     }
