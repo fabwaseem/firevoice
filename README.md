@@ -46,11 +46,11 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/welcome.webp" alt="The first-run welcome screen" /></td>
+    <td width="50%"><img src="docs/screenshots/home.webp" alt="Home: what you have made, the GPU and the loaded engines" /></td>
     <td width="50%"><img src="docs/screenshots/voices.webp" alt="The voice library" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>First run</sub></td>
+    <td align="center"><sub>Home</sub></td>
     <td align="center"><sub>The voice library</sub></td>
   </tr>
   <tr>
@@ -63,11 +63,17 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/sound.webp" alt="Sound effects and music from a description" /></td>
-    <td width="50%"><img src="docs/screenshots/speak.webp" alt="The Speak page" /></td>
+    <td width="50%"><img src="docs/screenshots/transcribe.webp" alt="Transcribe: speech to text with word timings" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Sound and music</sub></td>
-    <td align="center"><sub>Speak</sub></td>
+    <td align="center"><sub>Transcribe</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/welcome.webp" alt="The first-run welcome screen" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>First run</sub></td>
   </tr>
 </table>
 
