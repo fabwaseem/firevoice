@@ -582,7 +582,7 @@ fn modifiers_down() -> bool {
     {
         // CoreGraphics' view of the keyboard right now (0 = kCGEventSourceStateCombinedSessionState)
         #[link(name = "CoreGraphics", kind = "framework")]
-        extern "C" {
+        unsafe extern "C" {
             fn CGEventSourceFlagsState(state: i32) -> u64;
         }
         const SHIFT: u64 = 0x0002_0000;

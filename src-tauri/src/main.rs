@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    firevoice_desktop_lib::run()
+    firevoice_lib::run()
 }
