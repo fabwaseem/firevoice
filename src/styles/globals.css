@@ -242,16 +242,8 @@
   }
 }
 /* macOS-style continuous corners (squircles) where the engine draws them (Chromium 139+, so the Windows and Linux
-   webviews); a squircle reads tighter than a circular arc of the same radius, so the scale opens up with it. Pills and
-   circles stay round. WebKit (macOS) keeps the ordinary arcs at the ordinary sizes. */
+   webviews), at the same radii; pills and circles stay round. WebKit (macOS) keeps ordinary arcs. */
 @supports (corner-shape: squircle) {
-  :root {
-    --radius-sm: 10px;
-    --radius-md: 14px;
-    --radius-lg: 18px;
-    --radius-xl: 22px;
-    --radius-2xl: 30px;
-  }
   *, ::before, ::after { corner-shape: squircle; }
   [class*="rounded-full"], input[type="range"], input[type="range"]::-webkit-slider-thumb { corner-shape: round; }
 }
