@@ -245,3 +245,36 @@ def test_a_chosen_language_is_not_switched_and_an_unsure_guess_does_not_switch()
     unsure.early = unsure.late = [("ur", 0.6), ("en", 0.4)]       # not sure enough to switch
     run(live, 3.0)
     assert live.language == "en"
+
+
+class _Warmable:
+    def __init__(self, name):
+        self.model_name, self.calls = name, 0
+
+    def transcribe_window(self, audio, language=None, prompt=None, hotwords=None, beam=1):
+        self.calls += 1
+        return [], language
+
+
+def test_warm_loads_the_multilingual_model_for_a_speaker_of_other_languages(svc):
+    # without an NVIDIA card the shared model knows only English: an Urdu speaker's first dictation must not wait
+    # for the multilingual one to load
+    shared, multi = _Warmable("base.en"), _Warmable("small")
+    svc._aligner, svc._ml_aligner = shared, multi
+    assert svc.dictation_warm(languages=["en", "ur"])["model"] == "small"
+    assert multi.calls and shared.calls
+    multi.calls = 0
+    assert svc.dictation_warm(language="en")["model"] == "base.en" and multi.calls == 0
+
+
+def test_words_written_where_nobody_spoke_are_dropped():
+    # real speech, then a second of quiet: a word the model writes in the quiet ("Tschüss", "Power.") is dropped
+    import soundfile as sf
+    from pathlib import Path
+    from scipy.signal import resample_poly
+    from firevoice.asr import spoken
+    a, sr = sf.read(Path(__file__).parents[1] / "bench" / "refs" / "libri_f.wav", dtype="float32")
+    a = resample_poly(a[: int(2.0 * sr)], SR, sr).astype(np.float32)
+    audio = np.concatenate([a, np.zeros(SR, np.float32)])
+    words = [("The", 0.1, 0.3), ("stove", 0.3, 0.7), ("Tschüss!", 2.3, 2.7)]
+    assert [w for w, _, _ in spoken(audio, words)] == ["The", "stove"]

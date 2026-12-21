@@ -730,9 +730,25 @@ class FireVoice:
                                             {k: round(v, 2) for k, v in live.prior.items()} or None, getattr(asr, "model_name", "?"))
         return live
 
-    def dictation_warm(self) -> dict:
-        """Load the Whisper model and run it once, so the first dictation starts without a wait."""
-        a = self.aligner()
+    def dictation_warm(self, language: Optional[str] = None, languages: Optional[list] = None) -> dict:
+        """Load the Whisper model and run it once, so the first dictation starts without a wait. Without an NVIDIA
+        card the shared model knows only English: a speaker who may dictate in another language (their setting, or
+        their history) gets the multilingual one loaded and run now too, not at their first dictation."""
+        lang = None if not language or language == "auto" else language
+        langs = [str(x) for x in (languages or []) if isinstance(x, str) and 1 < len(x) <= 5] or None
+        if lang is None and langs is None:
+            try:
+                used = self.dictation_store.language_profile()
+            except Exception:  # noqa: BLE001
+                used = {}
+            if used and all(c == "en" for c in used):
+                langs = ["en"]
+        a = self.dictation_aligner(lang, langs)
+        if a is not self.aligner():
+            self._warm_one(self.aligner())
+        return self._warm_one(a)
+
+    def _warm_one(self, a) -> dict:
         a.transcribe_window(np.zeros(8000, dtype=np.float32), language="en")
         # the careful pass "when you stop" mode makes at the end (beam 5) takes its own first-time setup: do it now too
         noise = np.random.default_rng(0).normal(0, 0.05, 16000).astype(np.float32)

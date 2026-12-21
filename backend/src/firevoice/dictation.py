@@ -145,9 +145,10 @@ class LiveTranscriber:
         delta, self._sent = text[len(self._sent):], text
         return delta
 
-    def _pass(self, beam: int) -> tuple[list[tuple[str, float, float]], Optional[str]]:
+    def _pass(self, beam: int, context: bool = True) -> tuple[list[tuple[str, float, float]], Optional[str]]:
         """Transcribe the window; -> (its words that are not released yet, in stream time; how this pass wrote the
-        last released word, or None when it did not hear it)."""
+        last released word, or None when it did not hear it). context=False leaves out what was said before (see
+        finish)."""
         with self._lock:
             audio, start = self._audio, self._start
             self._seen = len(audio)
@@ -156,7 +157,7 @@ class LiveTranscriber:
             return [], None
         # context for the model: what was said before the window (the window's own words it hears for itself)
         before = self._words[: len(self._words) - len(self._tail)]
-        prompt = format_words(before, self.commands, self.fillers, rules=self.rules)[-200:].strip() or None
+        prompt = (format_words(before, self.commands, self.fillers, rules=self.rules)[-200:].strip() or None) if context else None
         use = self._settle_language(audio)
         use = self._switch_language(audio) or use
         words, lang = self._transcribe(audio, language=use, prompt=prompt, hotwords=self.hotwords, beam=beam)
@@ -328,7 +329,10 @@ class LiveTranscriber:
                     self.language = self.language or lang
                 text = format_words([w for w, _, _ in words if w.strip()], self.commands, self.fillers, final=True, rules=self.rules)
                 return self._finished(text, self._sent, refined=True)
-        cand, last = self._pass(beam=3)
+        # no earlier text as a prompt here: given it, the model tends to go on writing after the last word, into the
+        # moment of quiet before the key came up ("...for an hour. Power.", "...4 8"); measured 3 of 3 with, 0 of 3
+        # without. Its words go out at once, with no second pass to agree with, so nothing would catch it.
+        cand, last = self._pass(beam=3, context=False)
         self._settle_held(last if cand else None)
         before = self._sent
         self._release([w for w, _, _ in cand], final=True)

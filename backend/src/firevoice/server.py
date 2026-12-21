@@ -924,9 +924,11 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
 
     # ------------------------------------------------------------------ live dictation
     @app.post("/api/v1/dictate/warm", dependencies=deps, tags=["stt"])
-    async def dictate_warm():
-        """Load the speech model now, so the first dictation starts at once. -> {"model", "device"}"""
-        return await run_in_threadpool(svc.dictation_warm)
+    async def dictate_warm(language: Optional[str] = None, languages: Optional[str] = None):
+        """Load the speech model now, so the first dictation starts at once. language / languages (comma-separated):
+        the dictation's language settings, so the right model is the one loaded. -> {"model", "device"}"""
+        langs = [x.strip() for x in (languages or "").split(",") if x.strip()] or None
+        return await run_in_threadpool(svc.dictation_warm, language, langs)
 
     @app.websocket("/api/v1/dictate")
     async def dictate(ws: WebSocket):

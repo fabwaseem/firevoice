@@ -38,11 +38,12 @@ export function useDictationBridge() {
   useEffect(() => {
     if (!config.enabled || !online) return;
     const c = new AbortController();
-    fetch(`${server}/api/v1/dictate/warm`, { method: "POST", signal: c.signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined }).catch(
+    const q = new URLSearchParams({ language: config.language || "auto", languages: (config.languages ?? []).join(",") });
+    fetch(`${server}/api/v1/dictate/warm?${q}`, { method: "POST", signal: c.signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined }).catch(
       () => {},
     );
     return () => c.abort();
-  }, [config.enabled, online, server, token]);
+  }, [config.enabled, config.language, config.languages, online, server, token]);
 
   // the writing assistant, loaded before the first polished dictation (only when it is installed and wanted)
   const wantsAssistant = config.enabled && online && ((config.polish && config.mode === "onstop") || !!config.commandHotkey);
