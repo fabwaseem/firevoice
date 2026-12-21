@@ -380,6 +380,7 @@ fn input_device(name: &str) -> Result<cpal::Device, String> {
 /// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
 fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedSender<Vec<u8>>, level: Arc<AtomicU32>) -> Result<u32, String> {
     let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
+    let give_up = stop.clone();
     thread::Builder::new()
         .name("firevoice-mic".into())
         .spawn(move || {
@@ -428,7 +429,12 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
             }
         })
         .map_err(|e| e.to_string())?;
-    ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "The microphone did not answer.".to_string())?
+    ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| {
+        // a microphone that opens late (the first permission prompt, headphones switching mode) must not stay open
+        // with nobody listening: tell its thread to close it as soon as it does
+        give_up.store(true, Ordering::Relaxed);
+        "The microphone did not answer.".to_string()
+    })?
 }
 
 #[tauri::command]
@@ -499,6 +505,21 @@ fn foreground_app() -> Option<(String, String)> {
 
 // ---------------------------------------------------------------------------------------------- typing
 
+/// The V or C key for a paste or copy shortcut. On macOS a raw key code: enigo turns a letter into a key code through
+/// the keyboard-layout APIs (TIS/UCKeyTranslate), which macOS 14 and later only allow on the main thread, and this runs
+/// on a worker thread (that would stop the app). V and C sit at the same place on every layout's shortcut map.
+fn letter_key(c: char) -> Key {
+    #[cfg(target_os = "macos")]
+    {
+        match c {
+            'v' => return Key::Other(0x09),
+            'c' => return Key::Other(0x08),
+            _ => {}
+        }
+    }
+    Key::Unicode(c)
+}
+
 /// Are Ctrl, Alt, Shift or the Windows key down right now? Text typed while they are would be read as shortcuts.
 fn modifiers_down() -> bool {
     #[cfg(windows)]
@@ -506,7 +527,20 @@ fn modifiers_down() -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
         [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(*k as i32) } as u16 & 0x8000 != 0)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // CoreGraphics' view of the keyboard right now (0 = kCGEventSourceStateCombinedSessionState)
+        #[link(name = "CoreGraphics", kind = "framework")]
+        extern "C" {
+            fn CGEventSourceFlagsState(state: i32) -> u64;
+        }
+        const SHIFT: u64 = 0x0002_0000;
+        const CONTROL: u64 = 0x0004_0000;
+        const OPTION: u64 = 0x0008_0000;
+        const COMMAND: u64 = 0x0010_0000;
+        unsafe { CGEventSourceFlagsState(0) & (SHIFT | CONTROL | OPTION | COMMAND) != 0 }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         false
     }
@@ -551,7 +585,7 @@ impl Typist {
                         {
                             emit_state(
                                 &app,
-                                "error",
+                                Phase::Error,
                                 Some("Allow FireVoice to type: System Settings > Privacy & Security > Accessibility, then turn FireVoice on.".into()),
                             );
                             let _ = std::process::Command::new("open")
@@ -625,7 +659,7 @@ fn paste_text(enigo: &mut Enigo, text: &str) -> Result<(), String> {
     // paste is Cmd+V on macOS, Ctrl+V elsewhere
     let paste_key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
     enigo.key(paste_key, Direction::Press).map_err(|e| e.to_string())?;
-    let r = enigo.key(Key::Unicode('v'), Direction::Click).map_err(|e| e.to_string());
+    let r = enigo.key(letter_key('v'), Direction::Click).map_err(|e| e.to_string());
     enigo.key(paste_key, Direction::Release).map_err(|e| e.to_string())?;
     r?;
     // give the program time to read the clipboard, then put back what was there
@@ -653,7 +687,7 @@ fn grab_selection() -> String {
         // copy is Cmd+C on macOS, Ctrl+C elsewhere
         let copy_key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
         e.key(copy_key, Direction::Press).ok()?;
-        let r = e.key(Key::Unicode('c'), Direction::Click);
+        let r = e.key(letter_key('c'), Direction::Click);
         e.key(copy_key, Direction::Release).ok()?;
         r.ok()
     });

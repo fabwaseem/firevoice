@@ -132,7 +132,10 @@ pub fn run() {
         .on_window_event(|window, event| {
             // with dictation on, closing the main window only hides it: the hotkey keeps working from the tray
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && dictation::stays_in_tray(window.app_handle()) {
+                // macOS: the red button hides the window, as Mac apps do (the app keeps running in the Dock and Cmd+Q
+                // quits). Destroying it left the app running with no window to show again: the pill and guide
+                // windows keep the process alive, and the Dock icon and "Open FireVoice" had nothing to bring back.
+                if window.label() == "main" && (cfg!(target_os = "macos") || dictation::stays_in_tray(window.app_handle())) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -163,6 +166,13 @@ pub fn run() {
 
     app.run(|handle, event| {
         // A backend the app started goes away with the app; one the user started stays up.
+        // macOS: clicking the Dock icon with no window showing brings the main window back
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
+            if !has_visible_windows {
+                show_main(handle);
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             cloud::track(handle, "app.quit", serde_json::Value::Null);
             cloud::save_queue(handle);

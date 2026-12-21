@@ -19,6 +19,7 @@ import dataclasses
 import os
 import json
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -2580,6 +2581,8 @@ def _free_vram_gb() -> Optional[float]:
 
 
 def _free_cuda_cache() -> None:
+    if "torch" not in sys.modules:      # nothing to free, and importing torch to find that out costs seconds
+        return
     try:
         import torch
         if torch.cuda.is_available():

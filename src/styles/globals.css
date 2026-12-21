@@ -155,10 +155,12 @@
   /* page titles and headline numbers are set in the display face; everything you read and operate stays in the UI face */
   h1, .font-display { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.02em; }
   :focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; border-radius: 6px; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; border: 3px solid transparent; }
-  ::-webkit-scrollbar-track { background: transparent; }
+  /* drawn scrollbars on Windows and Linux; macOS keeps its own overlay ones (styling them in WebKit turns them into
+     always-visible bars that take room) */
+  :root:not([data-os="mac"]) ::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; border: 3px solid transparent; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-track { background: transparent; }
   /* Every scrolling area keeps the scrollbar's room whether it shows or not: a page that grows tall enough to scroll
      (content arriving, a list loading more) never shifts sideways when its scrollbar appears or goes. */
   .main-scroll, .sidebar-scroll, .overflow-y-auto, .overflow-auto { scrollbar-gutter: stable; }
