@@ -219,3 +219,29 @@ def test_with_no_list_the_history_outweighs_a_weak_guess():
     strong = Langs(early=[("de", 0.97), ("ur", 0.02), ("en", 0.01)], late=[("de", 0.97), ("ur", 0.02), ("en", 0.01)])
     live2 = LiveTranscriber(ScriptLang("guten tag"), detect=strong, prior={"ur": 0.6, "en": 0.4})
     assert live2._which_language(np.zeros(SR * 3, dtype=np.float32))[0] == "de"   # a new language, clearly heard, still wins
+
+
+def test_switching_language_mid_dictation_switches_the_live_passes():
+    # English first (settled), then the speaker goes on in Urdu: the live passes must follow, or Whisper, forced into
+    # English, would write an English translation of the Urdu speech
+    det = Langs(early=[("en", 0.95), ("ur", 0.05)], late=[("en", 0.95), ("ur", 0.05)])
+    model = ScriptLang("hello there how are you mera naam waseem hai main class mein parhta hoon")
+    live = LiveTranscriber(model, languages=["en", "ur"], detect=det)
+    run(live, 2.4)
+    assert live.language == "en"
+    det.early = det.late = [("ur", 0.97), ("en", 0.03)]          # what is said now is Urdu
+    run(live, 3.0)
+    assert live.language == "ur" and model.calls[-1]["language"] == "ur"
+
+
+def test_a_chosen_language_is_not_switched_and_an_unsure_guess_does_not_switch():
+    det = Langs(early=[("ur", 0.97), ("en", 0.03)], late=[("ur", 0.97), ("en", 0.03)])
+    chosen = LiveTranscriber(ScriptLang("hello there how are you my good friend"), language="en", detect=det)
+    run(chosen, 4.0)
+    assert chosen.language == "en"
+    unsure = Langs(early=[("en", 0.95), ("ur", 0.05)], late=[("en", 0.95), ("ur", 0.05)])
+    live = LiveTranscriber(ScriptLang("hello there how are you my good friend"), languages=["en", "ur"], detect=unsure)
+    run(live, 2.4)
+    unsure.early = unsure.late = [("ur", 0.6), ("en", 0.4)]       # not sure enough to switch
+    run(live, 3.0)
+    assert live.language == "en"

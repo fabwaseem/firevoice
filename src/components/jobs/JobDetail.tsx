@@ -1,4 +1,5 @@
 import { Download, FileDown, Play, X } from "@/components/icons";
+import { jobStep } from "./jobStep";
 import { toast } from "sonner";
 import type { Job } from "@/lib/api/types";
 import { api, downloadFile, safeFileName } from "@/lib/api/client";
@@ -118,7 +119,10 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
           <div>
             <ProgressBar value={job.progress ?? 0} />
             <p className="mt-1.5 text-[12.5px] text-muted">
-              {job.step != null && job.steps != null && <span className="tabular">Step {job.step} of {job.steps}: </span>}
+              {(() => {
+                const st = jobStep(job.step, job.steps);
+                return st && <span className="tabular">Step {st.at} of {st.of}: </span>;
+              })()}
               {job.message ?? "Working…"}
             </p>
           </div>

@@ -63,6 +63,10 @@ SURE_P = 0.9            # at the end, a language less sure than this is put to t
 LOCK_P = 0.75           # automatic language: settled once this sure (among the speaker's languages)...
 LOCK_AFTER = 4.0        # ...or after this much sound, whichever comes first
 RECHECK_P = 0.6         # at the end, the whole dictation overrules the early guess when it is at least this sure
+SWITCH_P = 0.8          # while speaking: the new, unwritten speech switches the language when at least this sure...
+SWITCH_MIN = 1.2        # ...judged on at least this many seconds of it...
+SWITCH_LAST = 3.0       # ...on the latest this many seconds of speech...
+SWITCH_EVERY = 1.0      # ...and asked at most once per this many seconds of sound (it costs a pass of the encoder)
 SILENCE_RMS = 0.0025    # below this a stretch is silence: nothing to transcribe (and nothing for the model to invent)
 
 from .dictation_text import FILLERS as _FILLERS, PhraseRules, format_words, norm as _norm  # noqa: F401  (format_words: public here too)
@@ -114,6 +118,7 @@ class LiveTranscriber:
         self._held: Optional[tuple[int, str]] = None     # (index in _words, punctuation) kept back from the newest word
         self._sent = ""                                  # text given out so far
         self._lang_guess: Optional[str] = None           # automatic language: the best guess while it is not settled
+        self._switch_at = 0.0                            # automatic language: when the new speech's language was last asked
         self.total = 0.0                                 # seconds of sound received
 
     # -- audio in ------------------------------------------------------------
@@ -153,6 +158,7 @@ class LiveTranscriber:
         before = self._words[: len(self._words) - len(self._tail)]
         prompt = format_words(before, self.commands, self.fillers, rules=self.rules)[-200:].strip() or None
         use = self._settle_language(audio)
+        use = self._switch_language(audio) or use
         words, lang = self._transcribe(audio, language=use, prompt=prompt, hotwords=self.hotwords, beam=beam)
         if self.language is None and self._detect is None and lang and len(audio) >= int(1.5 * SR):
             if self.allowed is None or lang in self.allowed:     # without a detector: the model's own guess, if it is one of yours
@@ -210,6 +216,22 @@ class LiveTranscriber:
         if (p >= LOCK_P and self.total >= 1.5) or self.total >= LOCK_AFTER:
             self.language, self.language_probability = g
         return self._lang_guess
+
+    def _switch_language(self, audio: np.ndarray) -> Optional[str]:
+        """The speaker changed language mid-dictation (English, then Urdu). A pass forced into the settled language
+        would translate the new speech instead of writing it down, and the live text would be in the wrong language
+        until the end. So the latest few seconds of speech are asked for their language now and then; when they are
+        clearly another of the speaker's languages, that one is used from here on. -> the new language, or None."""
+        if self.fixed or self._detect is None or self.language is None:
+            return None
+        if len(audio) < int(SWITCH_MIN * SR) or self.total - self._switch_at < SWITCH_EVERY:
+            return None
+        self._switch_at = self.total
+        g = self._which_language(audio[-int(SWITCH_LAST * SR):])
+        if g is None or g[0] == self.language or g[1] < SWITCH_P:
+            return None
+        self.language, self.language_probability = g
+        return g[0]
 
     def _settle_held(self, last: Optional[str]) -> None:
         """Words now follow the word whose punctuation was kept back: give it the punctuation this pass wrote for it
