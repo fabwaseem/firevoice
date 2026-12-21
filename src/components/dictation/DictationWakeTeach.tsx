@@ -31,7 +31,7 @@ export function DictationWakeTeach() {
 
   if (!d?.active) {
     return (
-      <div className="ml-12 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-surface-2 px-3.5 py-3">
+      <div className="ml-12 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3.5 py-3">
         <div className="min-w-0">
           <span className="block text-[13px] font-medium text-ink">Not waking every time?</span>
           <span className="block text-[12px] text-muted">
@@ -55,7 +55,7 @@ export function DictationWakeTeach() {
   }
 
   return (
-    <div className="ml-12 space-y-3 rounded-[12px] border border-fire/25 bg-fire-soft/40 px-3.5 py-3">
+    <div className="ml-12 space-y-3 rounded-lg border border-fire/25 bg-fire-soft/40 px-3.5 py-3">
       <div>
         <span className="block text-[13px] font-medium text-ink">Say “Hey FireVoice” {ATTEMPTS} times, with a short pause after each</span>
         <span className="block text-[12px] text-muted">Say it the way you normally would. Nothing is typed while it listens.</span>

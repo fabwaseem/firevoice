@@ -27,6 +27,8 @@ export function Dialog({
       <RD.Portal>
         <RD.Overlay className="fixed inset-0 z-50 bg-ink/30 backdrop-blur-[2px] data-[state=open]:animate-[fade-up_0.2s_ease-out] dark:bg-black/50" />
         <RD.Content
+          // without a description, say nothing more than the title (Radix asks for this explicitly)
+          {...(description ? {} : { "aria-describedby": undefined })}
           className={cn(
             "surface-raised fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl shadow-lg focus:outline-none",
             "data-[state=open]:animate-[fade-up_0.25s_var(--ease-out-quart)]",
@@ -36,11 +38,7 @@ export function Dialog({
           <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-3">
             <div>
               <RD.Title className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</RD.Title>
-              {description ? (
-                <RD.Description className="mt-1 text-[13px] text-muted">{description}</RD.Description>
-              ) : (
-                <RD.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</RD.Description>
-              )}
+              {description && <RD.Description className="mt-1 text-[13px] text-muted">{description}</RD.Description>}
             </div>
             <RD.Close asChild>
               <Button variant="ghost" size="icon-sm" aria-label="Close">

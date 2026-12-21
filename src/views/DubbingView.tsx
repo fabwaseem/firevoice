@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { Download, FileAudio, Globe, Languages, Mic2, Music, Upload, X } from "@/components/icons";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +8,7 @@ import { statusLabel } from "@/components/jobs/jobUtils";
 import { errMessage, useJob, useVoices } from "@/lib/api/hooks";
 import type { DubLine } from "@/lib/api/types";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { AudioPlayer, Badge, Button, Card, Label, NativeSelect, ProgressBar, Switch } from "@/components/ui";
+import { ActionHint, AudioPlayer, Badge, Button, Card, Label, NativeSelect, ProgressBar, Switch } from "@/components/ui";
 import { TrySample } from "@/components/tools/TrySample";
 import { useSessionState } from "@/stores/session";
 
@@ -82,7 +83,7 @@ export function DubbingView() {
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><FileAudio className="size-4 shrink-0 text-fire" />Original</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><FileAudio className="size-4 shrink-0 text-faint" />Original</h3>
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-2 px-4 py-8 text-center hover:border-fire">
             <Upload className="size-6 text-fire" />
             <span className="text-[13.5px] font-medium text-ink">{file ? file.name : "Choose a recording or video"}</span>
@@ -116,15 +117,13 @@ export function DubbingView() {
         </Card>
 
         <Card className="p-5">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic2 className="size-4 shrink-0 text-fire" />Voices</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic2 className="size-4 shrink-0 text-faint" />Voices</h3>
           <div className="space-y-4">
             <div>
               <Label htmlFor="db-voice" icon={<Mic2 />}>Voice</Label>
               <NativeSelect id="db-voice" value={voice} onChange={(e) => setVoice(e.target.value)} disabled={keep}>
                 <option value="">Default voice</option>
-                {(voices.data ?? []).map((v) => (
-                  <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}</option>
-                ))}
+                <VoiceOptions voices={voices} />
               </NativeSelect>
             </div>
             <Switch checked={keep} onChange={setKeep} label="Keep the original voices" description="Clones each speaker for the dub; the clones are deleted afterwards" />
@@ -135,9 +134,12 @@ export function DubbingView() {
             </div>
             <Switch checked={music} onChange={setMusic} label="Keep the music and effects" description="Separates them from the original voices (needs the voice separator from Engines)" />
             <Switch checked={better} onChange={setBetter} label="Better translation" description="A larger model (5 GB, downloaded once), clearly more accurate" />
-            <Button leading={<Languages className="size-4" />} disabled={!file || !!live || !langs.data} loading={busy} onClick={start}>
-              Dub it
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="primary" leading={<Languages className="size-4" />} disabled={!file || !!live || !langs.data} loading={busy} onClick={start}>
+                Dub it
+              </Button>
+              <ActionHint>{!file ? "Choose a recording or video first." : !langs.data && !busy ? "Loading the languages…" : null}</ActionHint>
+            </div>
           </div>
         </Card>
       </div>
@@ -170,7 +172,7 @@ export function DubbingView() {
                   </Button>
                 ))}
                 <span className="text-[12.5px] text-muted">
-                  {NAMES[result.source_language] ?? result.source_language} → {NAMES[result.target_language] ?? result.target_language} · {result.lines} lines · {result.duration}s{result.voices_kept ? " · original voices kept" : ""}
+                  {NAMES[result.source_language] ?? result.source_language} → {NAMES[result.target_language] ?? result.target_language}, {result.lines} lines, {result.duration}s{result.voices_kept ? ", original voices kept" : ""}
                 </span>
               </div>
               {lines.length > 0 && (

@@ -93,11 +93,12 @@ class FasterWhisperAligner:
             compute_type = "float16" if device == "cuda" else "int8"
         self.model_name, self.device, self.language = model, device, language
         try:
-            self.m = model_instance if model_instance is not None else WhisperModel(model, device=device, compute_type=compute_type)
+            self.m = model_instance if model_instance is not None else WhisperModel(model, device=device, compute_type=compute_type,
+                                                                                      cpu_threads=_cpu_threads())
         except Exception:
             if device != "cpu":  # no room on the GPU or a broken CUDA stack: fall back quietly
                 self.model_name, self.device = ("base.en" if model == "large-v3-turbo" else model), "cpu"
-                self.m = WhisperModel(self.model_name, device="cpu", compute_type="int8")
+                self.m = WhisperModel(self.model_name, device="cpu", compute_type="int8", cpu_threads=_cpu_threads())
             else:
                 raise
         self._sem = threading.BoundedSemaphore(max(1, concurrency))
@@ -343,3 +344,10 @@ def match_score(asked: str, said: str) -> float:
         elif op == "replace" and "".join(a[i1:i2]) == "".join(b[j1:j2]):
             matched += (i2 - i1) + (j2 - j1)   # 'lookup' vs 'look up', 'web site' vs 'website'
     return matched / (len(a) + len(b))
+
+
+def _cpu_threads() -> int:
+    """The processor share the app gives each engine (FIREVOICE_CPU_THREADS); 0 lets the library choose (outside the app)."""
+    import os
+    t = os.environ.get("FIREVOICE_CPU_THREADS", "")
+    return int(t) if t.isdigit() else 0

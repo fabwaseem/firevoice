@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, Mic } from "@/components/icons";
-import { onDictation, hotkeyLabels, type DictationStateEvent, type DictationTextEvent } from "@/lib/dictation";
+import { onDictation, hotkeyLabels } from "@/lib/dictation";
 import { DEFAULT_DICTATION, type DictationConfig, type DictationPhase } from "@/stores/dictation";
 
 const BARS = 26;
@@ -95,7 +95,7 @@ export function Overlay() {
 
   useEffect(() => {
     const subs = [
-      onDictation<DictationStateEvent>("dictation", (e) => {
+      onDictation("dictation", (e) => {
         const cfg = savedConfig();
         const was = phaseRef.current;
         if (e.state === "starting") {
@@ -119,14 +119,14 @@ export function Overlay() {
         setLeaving(false);
         setPhase(e.state === "idle" && was === "finishing" ? "done" : e.state);
       }),
-      onDictation<{ text: string }>("dictation-result", (e) => {
+      onDictation("dictation-result", (e) => {
         inserted.current = !!e.text?.trim();
       }),
-      onDictation<DictationTextEvent>("dictation-text", (e) => {
+      onDictation("dictation-text", (e) => {
         setText(e.text);
         setTentative(e.tentative);
       }),
-      onDictation<number>("dictation-level", (rms) => {
+      onDictation("dictation-level", (rms) => {
         // loudness as the ear hears it, newest on the right
         const v = Math.min(1, Math.sqrt(rms * 14));
         const l = levels.current;

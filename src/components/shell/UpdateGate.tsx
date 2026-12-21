@@ -84,7 +84,7 @@ function listen() {
   return listening;
 }
 
-const empty: UpdateStatus = { state: "", version: null, downloaded: 0, total: null, bytes_per_sec: 0, error: null };
+const empty: UpdateStatus = { state: "idle", version: null, downloaded: 0, total: null, bytes_per_sec: 0, error: null };
 
 /** Updates never block the app: a new version shows a card in the corner, the user downloads it when they like
  * (with real progress), and installs it when they are ready (FireVoice restarts into it). */
@@ -218,7 +218,7 @@ function UpdateCard() {
                 </span>
                 <span className="text-faint tabular">
                   {status && status.downloaded > 0 && `${fmtBytes(status.downloaded)}${status.total ? ` of ${fmtBytes(status.total)}` : ""}`}
-                  {status && status.bytes_per_sec > 0 && ` · ${fmtBytes(status.bytes_per_sec)}/s`}
+                  {status && status.bytes_per_sec > 0 && `, ${fmtBytes(status.bytes_per_sec)}/s`}
                 </span>
               </div>
               <ProgressBar value={frac} />
@@ -242,7 +242,7 @@ function UpdateCard() {
               <p className="mb-3 text-[12.5px] leading-relaxed text-muted">
                 Installing takes a few seconds. Finish any render in progress first; your voices, history and settings stay as they are.
               </p>
-              {installError && <p className="mb-3 text-[12.5px] text-bad">{installError}</p>}
+              {installError && <p role="alert" className="mb-3 text-[12.5px] text-bad">{installError}</p>}
               <div className="flex gap-2">
                 <Button size="sm" variant="primary" leading={<RotateCw className="size-3.5" />} onClick={() => void useUpdates.getState().install()}>
                   Restart and install
@@ -262,7 +262,7 @@ function UpdateCard() {
 
           {state === "failed" && (
             <>
-              <p className="mb-3 text-[12.5px] text-bad">{status?.error || "The update did not download."}</p>
+              <p role="alert" className="mb-3 text-[12.5px] text-bad">{status?.error || "The update did not download."}</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" leading={<RefreshCw className="size-3.5" />} onClick={() => void useUpdates.getState().download()}>
                   Try again
@@ -290,7 +290,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
 
   const frac = status?.total ? Math.min(1, status.downloaded / status.total) : 0;
   const label =
-    state === "ready" ? "Restart to update" : state === "downloading" ? `Updating · ${Math.round(frac * 100)}%` : state === "failed" ? "Update failed · retry" : "Update available";
+    state === "ready" ? "Restart to update" : state === "downloading" ? `Updating, ${Math.round(frac * 100)}%` : state === "failed" ? "Update failed, retry" : "Update available";
   const Icon = state === "ready" ? Check : state === "downloading" ? Loader2 : state === "failed" ? AlertTriangle : Sparkles;
   const tone = state === "ready" ? "bg-ok-soft text-ok hover:bg-ok-soft/70" : state === "failed" ? "bg-bad-soft text-bad hover:bg-bad-soft/70" : "bg-fire-soft text-fire hover:bg-fire-soft/70";
   const open = () => set({ dismissed: null, folded: false });
@@ -298,7 +298,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
   if (collapsed) {
     return (
       <Tooltip content={`${label}: FireVoice ${check.version}`} side="right">
-        <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative mx-auto flex size-10 items-center justify-center rounded-[10px] transition-colors", tone)}>
+        <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative mx-auto flex size-10 items-center justify-center rounded-md transition-colors", tone)}>
           <Icon className={cn("size-[18px]", state === "downloading" && "animate-spin")} strokeWidth={state === "ready" ? 3 : 2} />
           {state === "idle" && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-fire ring-2 ring-bg-elev" />}
         </button>
@@ -306,7 +306,7 @@ export function UpdatePill({ collapsed }: { collapsed: boolean }) {
     );
   }
   return (
-    <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative flex w-full items-center gap-2.5 overflow-hidden rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors", tone)}>
+    <button type="button" onClick={open} aria-label={`${label}: FireVoice ${check.version}`} className={cn("relative flex w-full items-center gap-2.5 overflow-hidden rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors", tone)}>
       <Icon className={cn("size-4 shrink-0", state === "downloading" && "animate-spin")} strokeWidth={state === "ready" ? 3 : 2} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="shrink-0 text-[11px] font-normal tabular opacity-70">{check.version}</span>

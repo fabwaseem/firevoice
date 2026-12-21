@@ -82,3 +82,36 @@ def test_registry_lists_known_engines():
     names = set(all_engines())
     assert {"null", "chatterbox-turbo", "qwen3-tts", "voxcpm2", "dots", "indextts2", "breeze", "kokoro"} <= names
     assert get_engine("turbo").name == "chatterbox-turbo"
+
+
+def test_the_performance_mode_caps_engine_copies(monkeypatch):
+    # the desktop app passes its performance mode's limit; a low-end computer runs one copy at a time
+    monkeypatch.setenv("FIREVOICE_MAX_WORKERS", "1")
+    with EnginePool(spec(), workers=3) as p:
+        assert p.n == 1 and len(p.workers) == 1
+        assert len(p.submit("still speaks", None, {}, 1).result(20)) > 0
+
+
+def test_no_limit_or_a_bad_one_changes_nothing(monkeypatch, tmp_path):
+    for value in ("", "0", "-2", "lots"):
+        monkeypatch.setenv("FIREVOICE_MAX_WORKERS", value)
+        assert EnginePool(spec(), workers=3, scratch=tmp_path).n == 3
+    monkeypatch.delenv("FIREVOICE_MAX_WORKERS")
+    assert EnginePool(spec(), workers=2, scratch=tmp_path).n == 2
+
+
+def test_engine_processes_get_the_thread_limit(monkeypatch, tmp_path):
+    from firevoice.core.pool import _Worker
+    monkeypatch.setenv("FIREVOICE_CPU_THREADS", "3")
+    for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        monkeypatch.delenv(k, raising=False)
+    env = _Worker(EnginePool(spec(), workers=1, scratch=tmp_path), 0).environment()
+    assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "3"
+    # a value the user set themselves is kept
+    monkeypatch.setenv("OMP_NUM_THREADS", "8")
+    env = _Worker(EnginePool(spec(), workers=1, scratch=tmp_path), 0).environment()
+    assert env["OMP_NUM_THREADS"] == "8" and env["MKL_NUM_THREADS"] == "3"
+    # without the limit nothing is set
+    monkeypatch.delenv("FIREVOICE_CPU_THREADS")
+    monkeypatch.delenv("OMP_NUM_THREADS")
+    assert "OMP_NUM_THREADS" not in _Worker(EnginePool(spec(), workers=1, scratch=tmp_path), 0).environment()

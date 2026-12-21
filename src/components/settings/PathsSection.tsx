@@ -45,7 +45,7 @@ export function PathsSection() {
           <div className="space-y-4">
             <div>
               <Label>Data folder</Label>
-              <Input value={p.home.path ?? ""} disabled />
+              <Input aria-label="Data folder" value={p.home.path ?? ""} disabled />
             </div>
             {FIELDS.map(({ key, label, hint }) => (
               <div key={key}>

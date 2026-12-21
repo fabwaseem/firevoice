@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, CircleSlash, Download, FileText, HardDriveDownload, X } from "@/components/icons";
 import type { Engine } from "@/lib/api/types";
 import { toast } from "sonner";
 import { api, downloadFile, safeFileName } from "@/lib/api/client";
 import { errMessage, useActiveInstall, useInstallEngine, useInstallPlan, useJob, useUninstallEngine } from "@/lib/api/hooks";
 import { Button, ConfirmDialog, Dialog, ProgressBar, Switch } from "@/components/ui";
+import { plainError } from "@/components/jobs/jobUtils";
 
 /** What each install step is, in plain words. The plan's own text names packages, model repos and folders, which
  * the app never shows. */
@@ -39,7 +40,12 @@ export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: En
     void downloadFile(api.jobFileUrl(id, "install.log"), `${safeFileName(engine.title, "engine")} install log.txt`).catch((e) =>
       toast.error(`Could not get the log: ${errMessage(e)}`),
     );
-  const cancel = (id: string) => void api.cancelJob(id).catch((e) => toast.error(errMessage(e)));
+  const [cancelling, setCancelling] = useState(false);
+  useEffect(() => { if (!running) setCancelling(false); }, [running]);
+  const cancel = (id: string) => {
+    setCancelling(true);
+    void api.cancelJob(id).catch((e) => { toast.error(errMessage(e)); setCancelling(false); });
+  };
 
   const start = () =>
     install.mutate({ name: engine.name }, { onSuccess: (j) => { setJobId(j.id); setPlanOpen(false); } });
@@ -49,13 +55,13 @@ export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: En
       {running && job && (
         <div className="mt-3 rounded-md bg-surface-2 px-3 py-2.5">
           <div className="flex items-center justify-between gap-2 text-[12.5px]">
-            <span className="truncate text-ink-2">{job.message || "Starting…"}</span>
+            <span role="status" className="truncate text-ink-2">{job.message || "Starting…"}</span>
             <span className="tabular text-faint">{Math.round((job.progress ?? 0) * 100)}%</span>
           </div>
-          <ProgressBar value={job.progress ?? 0} className="mt-2" />
+          <ProgressBar value={job.progress ?? 0} className="mt-2" label={`Installing ${engine.title}`} />
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="ghost" leading={<X className="size-3.5" />} onClick={() => cancel(job.id)}>
-              Cancel
+            <Button size="sm" variant="ghost" leading={<X className="size-3.5" />} loading={cancelling} onClick={() => cancel(job.id)}>
+              {cancelling ? "Cancelling…" : "Cancel"}
             </Button>
             <Button size="sm" variant="ghost" leading={<FileText className="size-3.5" />} onClick={() => saveLog(job.id)}>
               Save log
@@ -65,10 +71,10 @@ export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: En
       )}
 
       {failed && job && !engine.ready && (
-        <div className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-muted">
-          Install failed: {typeof job.error === "string" ? job.error : job.error?.message}
-          <button className="ml-2 underline" onClick={() => saveLog(job.id)}>
-            Save log
+        <div role="alert" className="mt-3 rounded-md bg-bad-soft px-3 py-2 text-[12.5px] text-bad">
+          <span className="font-medium">The install did not finish.</span> {plainError(job)?.text}
+          <button type="button" className="ml-2 font-medium underline underline-offset-2" onClick={() => saveLog(job.id)}>
+            Save the log
           </button>
         </div>
       )}
@@ -84,7 +90,7 @@ export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: En
       {!engine.ready && !running && engine.compat?.status !== "no" && (
         <div className="mt-auto flex items-center gap-3 pt-5">
           {engine.installable ? (
-            <Button size="sm" variant="primary" leading={<HardDriveDownload className="size-4" />} onClick={() => setPlanOpen(true)}>
+            <Button size="sm" variant="outline" leading={<HardDriveDownload className="size-4" />} onClick={() => setPlanOpen(true)}>
               Install
             </Button>
           ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Mic, Mic2, Square, Upload, Wand2 } from "@/components/icons";
@@ -8,7 +9,7 @@ import type { ClipCheck } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { useStudio } from "@/stores/studio";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { AudioPlayer, Badge, Button, Card, Label, NativeSelect } from "@/components/ui";
+import { ActionHint, AudioPlayer, Badge, Button, Card, Label, NativeSelect } from "@/components/ui";
 import { TrySample } from "@/components/tools/TrySample";
 import { RecentHistory } from "@/components/history/HistoryList";
 import { useReleaseOnReplace, useSessionState } from "@/stores/session";
@@ -88,7 +89,7 @@ export function VoiceChangerView() {
       <PageHeader title="Voice changer" subtitle="Record or upload a performance: your words, timing and delivery stay, the voice becomes any library voice." />
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="p-4">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic className="size-4 shrink-0 text-fire" />Your recording</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Mic className="size-4 shrink-0 text-faint" />Your recording</h3>
           <input ref={fileRef} type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) use(f, f.name); e.target.value = ""; }} />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" leading={<Upload className="size-4" />} onClick={() => fileRef.current?.click()}>Choose a file</Button>
@@ -111,24 +112,27 @@ export function VoiceChangerView() {
                     {check.verdict === "good" ? "Clean recording" : check.verdict === "poor" ? "Noisy recording" : "Usable recording"}
                   </Badge>
                   <span className="text-muted">{check.duration}s</span>
-                  {check.notes.map((n) => <span key={n} className="text-muted">· {n}</span>)}
+                  {check.notes.map((n) => <span key={n} className="text-muted">{n}</span>)}
                 </div>
               )}
             </div>
           )}
         </Card>
         <Card className="p-4">
-          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Wand2 className="size-4 shrink-0 text-fire" />New voice</h3>
+          <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><Wand2 className="size-4 shrink-0 text-faint" />New voice</h3>
           <Label icon={<Mic2 />}>Voice</Label>
-          <NativeSelect value={voice} onChange={(e) => setVoice(e.target.value)}>
+          <NativeSelect aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
             <option value="default">Default voice</option>
-            {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}{v.tagline ? ` · ${v.tagline}` : ""}</option>)}
+            <VoiceOptions voices={voices} tagline />
           </NativeSelect>
-          <Button className="mt-3" variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>
+            <ActionHint>{!source ? "Choose a file or record yourself first." : null}</ActionHint>
+          </div>
           {result && (
             <div className="mt-4 space-y-2">
               <AudioPlayer autoPlay src={result.url} label="New voice" onDownload={() => void saveBlob(result.blob, `${vname}-voice-changer.mp3`)} />
-              <p className="text-[12.5px] text-muted">{result.duration}s in {vname} · saved in History</p>
+              <p className="text-[12.5px] text-muted">{result.duration}s in {vname}, saved in History</p>
             </div>
           )}
         </Card>

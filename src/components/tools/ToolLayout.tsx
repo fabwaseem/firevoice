@@ -97,7 +97,7 @@ export function DropZone({
         </span>
         <span className="text-[14px] font-semibold text-ink">{over ? "Drop it here" : "Drop an audio or video file"}</span>
         <span className="mt-1 text-[12.5px] text-muted">
-          or <span className="font-medium text-fire">choose a file</span> · MP3, WAV, M4A, MP4 and more
+          or <span className="font-medium text-fire">choose a file</span>, MP3, WAV, M4A, MP4 and more
         </span>
       </div>
       {sample && (

@@ -3,18 +3,8 @@ import { toast } from "sonner";
 import { Card, CardBody, CardHeader, Switch } from "@/components/ui";
 import { inTauri } from "@/lib/backend";
 
-/** The desktop shell's view of "start with the computer" (src-tauri/src/autostart.rs). */
-interface AutostartStatus {
-  supported: boolean;
-  enabled: boolean;
-  registered: boolean;
-  dev: boolean;
-}
-
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
+import type { AutostartStatus } from "@/lib/bindings/AutostartStatus";
+import { invoke as call } from "@/lib/ipc";
 
 const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
 

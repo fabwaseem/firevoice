@@ -39,7 +39,7 @@ export function parseTags(s: string): string[] {
 
 export function voiceSubtitle(v: Voice): string {
   const bits = [genderLabel(v.gender), v.accent].filter(Boolean);
-  return bits.join(" · ");
+  return bits.join(", ");
 }
 
 export const DESIGN_EXAMPLES = [

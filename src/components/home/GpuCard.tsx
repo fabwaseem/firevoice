@@ -29,7 +29,7 @@ function VramRing({ used, total }: { used: number; total: number }) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-[17px] font-semibold tabular text-ink">{Math.round(pct * 100)}%</span>
-        <span className="text-[10px] font-medium tracking-wider text-faint uppercase">memory</span>
+        <span className="text-[11px] font-medium text-faint">memory</span>
       </div>
     </div>
   );
@@ -68,7 +68,7 @@ export function GpuCard() {
             <VramRing used={used} total={total} />
             <dl className="grid flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
               <dt className="text-muted">In use</dt>
-              <dd className="font-medium tabular text-ink">
+              <dd className="font-medium whitespace-nowrap tabular text-ink">
                 {fmtGB(used)} <span className="text-faint">of {fmtGB(total)}</span>
               </dd>
               <dt className="text-muted">Default</dt>
@@ -84,7 +84,7 @@ export function GpuCard() {
         )}
 
         <div>
-          <p className="mb-2 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">Loaded engines</p>
+          <p className="mb-2 text-[12.5px] font-medium text-muted">Loaded engines</p>
           {s && (s.loaded_engines ?? []).length === 0 ? (
             <p className="text-[13px] text-muted">Nothing loaded. An engine loads on its first render.</p>
           ) : (

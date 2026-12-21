@@ -23,9 +23,16 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use ts_rs::TS;
+
+use crate::error::{CommandError, CommandResult};
+
+use crate::supervise::{self, RestartBudget, PREFERRED_PORT};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -42,11 +49,35 @@ const FETCH_WHEELS: &str = include_str!("fetch_wheels.py");
 pub struct Backend {
     child: Mutex<Option<Child>>,
     port: Mutex<Option<u16>>,
+    /// The backend should be running: when it ends on its own it is started again, within `restarts`.
+    wanted: Mutex<bool>,
+    restarts: Mutex<RestartBudget>,
+    /// How the last backend process ended, when it ended on its own.
+    last_exit: Mutex<Option<String>>,
+    /// The token the running backend asks for (see `supervise::load_or_create_token`).
+    token: Mutex<Option<String>>,
+    /// Held while deciding to start a process, so a restart and the user's own start never start two.
+    spawning: Mutex<()>,
+    /// The thread that notices a backend that ended is running.
+    watching: AtomicBool,
     setup_running: Mutex<bool>,
     extras_running: Mutex<bool>,
     extras: Mutex<Extras>,
     /// The setup command running now (uv, the downloader), so quitting the app stops it too.
     task_pid: Mutex<Option<u32>>,
+    /// The limits the running backend was started with (from the performance mode).
+    limits: Mutex<Option<EngineLimits>>,
+}
+
+/// What the engines of a running backend were told they may use. The server reads these at start, so a new
+/// performance mode takes effect when the backend starts again.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq)]
+#[ts(export)]
+pub struct EngineLimits {
+    /// Threads each engine process may use on the processor (FIREVOICE_CPU_THREADS).
+    pub cpu_threads: u32,
+    /// Copies of one engine that may run side by side (FIREVOICE_MAX_WORKERS).
+    pub parallel_workers: u32,
 }
 
 /// What the desktop build bundles next to the wheel (`resources/backend/backend.json`).
@@ -86,10 +117,36 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// Where the Python that runs the voice engine comes from.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum RuntimeMode {
+    /// `FIREVOICE_BACKEND_PYTHON` names it.
+    Custom,
+    /// The runtime the app sets up from what it bundles.
+    Bundled,
+    /// A development build next to its source checkout (`backend/.venv`).
+    Dev,
+    /// None was found.
+    None,
+}
+
+impl std::fmt::Display for RuntimeMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RuntimeMode::Custom => "custom",
+            RuntimeMode::Bundled => "bundled",
+            RuntimeMode::Dev => "dev",
+            RuntimeMode::None => "none",
+        })
+    }
+}
+
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
 pub struct BackendInfo {
-    /// "custom" (FIREVOICE_BACKEND_PYTHON), "bundled", "dev" (sibling checkout) or "none"
-    mode: String,
+    mode: RuntimeMode,
     python: Option<String>,
     /// The Python exists and, for the bundled runtime, matches the bundled version (the server can start).
     ready: bool,
@@ -101,6 +158,16 @@ pub struct BackendInfo {
     running: bool,
     pid: Option<u32>,
     port: Option<u16>,
+    /// What every request to the running backend must send (Authorization: Bearer, or ?token=).
+    token: Option<String>,
+    /// It ended on its own and is being started again.
+    restarting: bool,
+    /// Restarts after a crash in the last ten minutes.
+    restarts: u32,
+    /// How it ended the last time it ended on its own.
+    last_exit: Option<String>,
+    /// The limits the running backend was started with.
+    engine_limits: Option<EngineLimits>,
     log_path: String,
     runtime_dir: String,
     setup_running: bool,
@@ -109,30 +176,74 @@ pub struct BackendInfo {
     cpu_only: bool,
 }
 
-#[derive(Serialize, Clone, Debug)]
-struct SetupEvent {
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum StepStatus {
+    Running,
+    Done,
+    Failed,
+}
+
+/// One step of the first setup (the `backend-setup` event).
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
+pub struct SetupEvent {
     step: u32,
     steps: u32,
     message: String,
-    status: String, // running | done | failed
+    status: StepStatus,
     error: Option<String>,
 }
 
-/// One thing the background setup fetches or does.
-#[derive(Serialize, Clone, Debug)]
-struct ExtrasItem {
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ItemState {
+    Waiting,
+    Active,
+    Done,
+}
+
+/// One thing the background setup fetches or does. Ids: "wheel:torch", "wheel:torchaudio", "libs", "check".
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export)]
+pub struct ExtrasItem {
     id: String,
     label: String,
     done: u64,
     total: u64,
-    state: String, // waiting | active | done
+    state: ItemState,
 }
 
-/// The background setup, as the UI shows it.
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ExtrasStatus {
+    /// Not started in this run of the app.
+    #[default]
+    Idle,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ExtrasStage {
+    Download,
+    Install,
+    Check,
+}
+
+/// The background half of the setup (torch and the voice libraries), as the UI shows it (the `backend-extras` event).
+#[derive(Serialize, TS, Clone, Debug, Default)]
+#[ts(export, rename = "ExtrasState")]
 pub struct Extras {
-    status: String, // idle | running | done | failed
-    stage: String,  // download | install | check
+    status: ExtrasStatus,
+    /// None before it starts.
+    stage: Option<ExtrasStage>,
     message: String,
     error: Option<String>,
     items: Vec<ExtrasItem>,
@@ -181,23 +292,16 @@ fn recipe(app: &AppHandle) -> Option<Recipe> {
     Some(r)
 }
 
-/// Whether this computer has an NVIDIA graphics card with its driver (what the CUDA build of torch needs). Any other
-/// computer (an AMD or Intel card, or none) gets the CPU build, which is a few hundred MB instead of several GB.
-/// FIREVOICE_ACCELERATOR=cpu|cuda overrides the check (for testing).
+/// Whether this computer has an NVIDIA graphics card whose driver answers (what the CUDA build of torch needs). Any
+/// other computer (an AMD or Intel card, or none) gets the CPU build, which is a few hundred MB instead of several GB.
+/// Read once per run from the shared hardware report (`firevoice-core`), which also applies FIREVOICE_ACCELERATOR=cpu|cuda.
 fn has_nvidia() -> bool {
+    // no Mac has a CUDA card: skip system_profiler
+    if cfg!(target_os = "macos") {
+        return false;
+    }
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| {
-        match std::env::var("FIREVOICE_ACCELERATOR").ok().as_deref() {
-            Some("cpu") => return false,
-            Some("cuda") => return true,
-            _ => {}
-        }
-        let mut c = Command::new("nvidia-smi");
-        c.arg("-L").stdout(Stdio::piped()).stderr(Stdio::null());
-        #[cfg(windows)]
-        c.creation_flags(CREATE_NO_WINDOW);
-        c.output().map(|o| o.status.success() && !o.stdout.is_empty()).unwrap_or(false)
-    })
+    *FOUND.get_or_init(|| crate::system::report().acceleration.cuda.is_available())
 }
 
 /// The CPU index next to a CUDA one: https://download.pytorch.org/whl/cu128 -> https://download.pytorch.org/whl/cpu
@@ -227,7 +331,8 @@ fn installed(app: &AppHandle) -> Option<Installed> {
 
 fn write_installed(app: &AppHandle, i: &Installed) -> Result<(), String> {
     let s = serde_json::to_string_pretty(i).map_err(|e| e.to_string())?;
-    fs::write(runtime_dir(app).join("installed.json"), s).map_err(|e| e.to_string())
+    // the marker that says the runtime is complete: never half written, even if the computer goes off right now
+    firevoice_core::config::write_atomic(&runtime_dir(app).join("installed.json"), s.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn log_path(app: &AppHandle) -> PathBuf {
@@ -246,46 +351,44 @@ fn dev_python() -> Option<PathBuf> {
 }
 
 /// (mode, python, ready, full_ready)
-fn resolve(app: &AppHandle) -> (String, Option<PathBuf>, bool, bool) {
+fn resolve(app: &AppHandle) -> (RuntimeMode, Option<PathBuf>, bool, bool) {
     if let Ok(p) = std::env::var("FIREVOICE_BACKEND_PYTHON") {
         let p = PathBuf::from(p);
         let ok = p.exists();
-        return ("custom".into(), Some(p), ok, ok);
+        return (RuntimeMode::Custom, Some(p), ok, ok);
     }
     // `tauri dev` copies the staged resources too: in a debug build the source checkout wins, unless
     // FIREVOICE_DESKTOP_BUNDLED=1 asks to exercise the bundled runtime.
     let prefer_bundled = std::env::var("FIREVOICE_DESKTOP_BUNDLED").is_ok_and(|v| v == "1");
     if !prefer_bundled {
         if let Some(p) = dev_python() {
-            return ("dev".into(), Some(p), true, true);
+            return (RuntimeMode::Dev, Some(p), true, true);
         }
     }
     if let Some(r) = recipe(app) {
         let py = venv_python(&runtime_dir(app).join("venv"));
         let inst = installed(app).filter(|i| i.version == r.version && i.wheel == r.wheel);
         let ok = py.exists() && inst.is_some();
-        return ("bundled".into(), Some(py), ok, ok && inst.is_some_and(|i| i.full));
+        return (RuntimeMode::Bundled, Some(py), ok, ok && inst.is_some_and(|i| i.full));
     }
-    ("none".into(), None, false, false)
+    (RuntimeMode::None, None, false, false)
 }
 
+/// Whether the process is still running. A process that ended stays in place until the watcher (`watch`) takes it,
+/// so the watcher sees every exit, however often the UI asks.
 fn alive(child: &mut Option<Child>) -> bool {
-    match child {
-        Some(c) => match c.try_wait() {
-            Ok(None) => true,
-            _ => {
-                *child = None;
-                false
-            }
-        },
-        None => false,
-    }
+    child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+}
+
+fn token_path(app: &AppHandle) -> PathBuf {
+    app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FireVoice")).join("api-token")
 }
 
 fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
     let (mode, python, ready, full_ready) = resolve(app);
     let mut child = lock(&st.child);
     let running = alive(&mut child);
+    let wanted = *lock(&st.wanted);
     let r = recipe(app);
     BackendInfo {
         mode,
@@ -296,8 +399,13 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
         bundled_api_version: r.as_ref().map(|r| r.api_version),
         installed_version: installed(app).map(|i| i.version),
         running,
-        pid: child.as_ref().map(|c| c.id()),
+        pid: if running { child.as_ref().map(|c| c.id()) } else { None },
         port: if running { *lock(&st.port) } else { None },
+        token: if running { lock(&st.token).clone() } else { None },
+        restarting: wanted && !running,
+        restarts: lock(&st.restarts).used() as u32,
+        last_exit: lock(&st.last_exit).clone(),
+        engine_limits: if running { *lock(&st.limits) } else { None },
         log_path: log_path(app).display().to_string(),
         runtime_dir: runtime_dir(app).display().to_string(),
         setup_running: *lock(&st.setup_running),
@@ -306,32 +414,123 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
     }
 }
 
-#[tauri::command]
-pub fn backend_info(app: AppHandle, st: State<Backend>) -> BackendInfo {
-    info(&app, &st)
+// off the main thread: the first call looks at the hardware (nvidia-smi, system_profiler on macOS: seconds), and a
+// command on the main thread would freeze the window meanwhile
+#[tauri::command(async)]
+pub fn backend_info(app: AppHandle, st: State<'_, Backend>) -> CommandResult<BackendInfo> {
+    Ok(info(&app, &st))
 }
 
-#[tauri::command]
-pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> Result<BackendInfo, String> {
+#[tauri::command(async)]
+pub fn backend_start(app: AppHandle, st: State<'_, Backend>, port: Option<u16>) -> CommandResult<BackendInfo> {
     {
-        let mut child = lock(&st.child);
-        if alive(&mut child) {
-            drop(child);
-            return Ok(info(&app, &st));
+        let _deciding = lock(&st.spawning);
+        if !alive(&mut lock(&st.child)) {
+            // started by the user (or the app on launch): a full restart budget again
+            lock(&st.restarts).reset();
+            spawn(&app, &st, port.unwrap_or(PREFERRED_PORT))?;
         }
+        *lock(&st.wanted) = true;
     }
-    let (mode, python, ready, _) = resolve(&app);
+    watch(&app);
+    Ok(info(&app, &st))
+}
+
+/// What the engines may use, as the performance mode gives it for this computer. Working that out needs the hardware
+/// check (the graphics card's memory: ~0.4 s, seconds on a Mac or a slow computer), which every engine start waited
+/// for. The last answer is kept with the mode it was for: when the mode is the same it is used at once, and worked out
+/// again in the background for next time (new hardware shows from the next start). A changed mode is worked out now.
+fn start_limits(app: &AppHandle) -> EngineLimits {
+    let key = serde_json::to_string(&crate::settings::get(app).performance).unwrap_or_default();
+    let file = app.path().app_config_dir().ok().map(|d| d.join("engine-limits.json"));
+    let kept = file
+        .as_ref()
+        .and_then(|f| fs::read(f).ok())
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .filter(|v| v["mode"].as_str() == Some(key.as_str()))
+        .and_then(|v| Some(EngineLimits { cpu_threads: v["cpu_threads"].as_u64()? as u32, parallel_workers: v["parallel_workers"].as_u64()? as u32 }))
+        .filter(|l| l.cpu_threads > 0 && l.parallel_workers > 0);
+    let fresh = move |app: &AppHandle| {
+        let p = crate::settings::profile(app);
+        let l = EngineLimits { cpu_threads: p.limits.cpu_threads, parallel_workers: p.limits.parallel_workers };
+        if let Some(f) = &file {
+            let v = serde_json::json!({ "mode": key, "cpu_threads": l.cpu_threads, "parallel_workers": l.parallel_workers });
+            let _ = firevoice_core::config::write_atomic_private(f, v.to_string().as_bytes());
+        }
+        l
+    };
+    match kept {
+        Some(l) => {
+            let app = app.clone();
+            thread::spawn(move || {
+                fresh(&app);
+            });
+            l
+        }
+        None => fresh(app),
+    }
+}
+
+/// Starts the voice engine as the app launches, alongside the window instead of after it: the page used to ask for it
+/// only once the webview had loaded, React had mounted and two commands had answered (0.5 s on a fast computer, several
+/// on a slow one). Only when it is set up and matches this app: a first run or an app update is left to the window,
+/// which shows that setup. The window then finds it running (as after a reload) and simply connects.
+pub fn start_early(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let (mode, python, ready, _) = resolve(&app);
+        if python.is_none() || !ready {
+            return;
+        }
+        if mode == RuntimeMode::Bundled {
+            let have = installed(&app).map(|i| i.version);
+            let want = recipe(&app).map(|r| r.version);
+            if have.is_none() || (want.is_some() && have != want) {
+                return;
+            }
+        }
+        let st = app.state::<Backend>();
+        {
+            let _deciding = lock(&st.spawning);
+            if alive(&mut lock(&st.child)) {
+                return;
+            }
+            lock(&st.restarts).reset();
+            if let Err(e) = spawn(&app, &st, PREFERRED_PORT) {
+                // the window tries again, and shows what goes wrong
+                log::warn!("backend: early start failed: {e}");
+                return;
+            }
+            *lock(&st.wanted) = true;
+        }
+        watch(&app);
+    });
+}
+
+/// Start one backend process: on `preferred` when that port is free (another free port otherwise), asking for the
+/// installation's token, and told to stop by itself when this app is gone.
+fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
+    let (mode, python, ready, _) = resolve(app);
     let python = python.ok_or("FireVoice's voice engine is not set up on this computer yet. Restart FireVoice to set it up.")?;
     if !ready {
-        return Err(if mode == "bundled" {
+        return Err(if mode == RuntimeMode::Bundled {
             "FireVoice's voice engine is not set up yet, or this version of the app needs it updated.".into()
         } else {
             log::warn!("backend python missing: {}", python.display());
             "FireVoice could not find the files it needs to start its voice engine. Restart FireVoice to set it up again.".into()
         });
     }
-    let port = port.unwrap_or(8787);
-    let log = log_path(&app);
+    let token = supervise::load_or_create_token(&token_path(app)).map_err(|e| {
+        log::error!("no API token at {}: {e}", token_path(app).display());
+        format!("FireVoice could not create the key its voice engine needs ({e}).")
+    })?;
+    // what the performance mode allows, read again at every start so a changed mode applies from the next one
+    let limits = start_limits(app);
+    let port = supervise::choose_port(preferred);
+    if port != preferred {
+        log::warn!("port {preferred} is in use by another program: the backend uses port {port}");
+    }
+    let log = log_path(app);
     // keep one older log; a log never grows past about 5 MB
     if fs::metadata(&log).map(|m| m.len() > 5_000_000).unwrap_or(false) {
         let _ = fs::rename(&log, log.with_extension("log.1"));
@@ -344,28 +543,107 @@ pub fn backend_start(app: AppHandle, st: State<Backend>, port: Option<u16>) -> R
     cmd.args(["-X", "utf8", "-c", "import sys; from firevoice.server import main; sys.exit(main())", "--port", &port.to_string()])
         .env("PYTHONUNBUFFERED", "1")
         .env("FIREVOICE_DESKTOP", "1")
+        // the token goes in the environment, which only this user can read, not on the command line, which every
+        // user of the computer can see
+        .env("FIREVOICE_API_KEY", &token)
+        // the server stops by itself when this app is gone, even if it crashed and never called stop()
+        .env("FIREVOICE_PARENT_PID", std::process::id().to_string())
+        .env("FIREVOICE_CPU_THREADS", limits.cpu_threads.to_string())
+        .env("FIREVOICE_MAX_WORKERS", limits.parallel_workers.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(f))
         .stderr(Stdio::from(err));
-    if mode == "bundled" {
-        // the bundled runtime must not pick up a user's PYTHONPATH or PYTHONHOME
-        cmd.env_remove("PYTHONPATH").env_remove("PYTHONHOME");
+    // whichever runtime this is, it must not pick up a user's (or an AppImage's) PYTHONPATH or PYTHONHOME
+    clean_python_env(&mut cmd);
+    if mode == RuntimeMode::Bundled {
         // engine installs use the torch wheels the app downloaded instead of fetching them again
-        cmd.env("FIREVOICE_WHEELS", wheels_dir(&app));
+        cmd.env("FIREVOICE_WHEELS", wheels_dir(app));
         // and the same Python rules as the runtime: only Pythons uv downloads itself, kept in FireVoice's own folder
         // (an engine on Python 3.11 would otherwise land in uv's shared folder, or on a Python the user installed)
-        cmd.env("UV_PYTHON_INSTALL_DIR", runtime_dir(&app).join("python")).env("UV_PYTHON_PREFERENCE", "only-managed");
+        cmd.env("UV_PYTHON_INSTALL_DIR", runtime_dir(app).join("python")).env("UV_PYTHON_PREFERENCE", "only-managed");
     }
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    // the server and the engine workers it starts share one process group, so stopping it reaches all of them
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let child = cmd.spawn().map_err(|e| {
         log::error!("could not start {}: {e}", python.display());
         format!("FireVoice could not start its voice engine ({e}).")
     })?;
-    log::info!("FireVoice backend started, pid {}", child.id());
+    log::info!(
+        "FireVoice backend started, pid {}, port {port}; {:?} mode: {} processor threads, engine copies at once: {}",
+        child.id(),
+        crate::settings::get(app).performance.mode,
+        limits.cpu_threads,
+        limits.parallel_workers
+    );
     *lock(&st.child) = Some(child);
+    *lock(&st.limits) = Some(limits);
     *lock(&st.port) = Some(port);
-    Ok(info(&app, &st))
+    *lock(&st.token) = Some(token);
+    Ok(())
+}
+
+/// Notice a backend that ended on its own and start it again, waiting a little longer each time, until the restart
+/// budget is spent. One thread for the life of the app, started with the first backend.
+fn watch(app: &AppHandle) {
+    if app.state::<Backend>().watching.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(1));
+        let st = app.state::<Backend>();
+        // look and take in one go: a process started meanwhile is never taken for the one that ended
+        let ended = {
+            let mut child = lock(&st.child);
+            let ended = match child.as_mut().map(|c| c.try_wait()) {
+                Some(Ok(Some(status))) => Some(format!("ended ({status})")),
+                Some(Err(e)) => Some(format!("could not be watched ({e})")),
+                _ => None,
+            };
+            if ended.is_some() {
+                child.take();
+            }
+            ended
+        };
+        let Some(why) = ended else { continue };
+        log::warn!("FireVoice backend {why}");
+        note_in_log(&app, &format!("the backend {why}"));
+        *lock(&st.last_exit) = Some(why);
+        if !*lock(&st.wanted) {
+            continue;
+        }
+        let delay = lock(&st.restarts).next_delay(Instant::now());
+        let Some(delay) = delay else {
+            log::error!("FireVoice backend ended {} times in ten minutes: not starting it again", RestartBudget::MAX + 1);
+            note_in_log(&app, "it ended too often in ten minutes: FireVoice does not start it again by itself");
+            *lock(&st.wanted) = false;
+            continue;
+        };
+        thread::sleep(delay);
+        let _deciding = lock(&st.spawning);
+        // stopped by the user meanwhile, or already started again by them
+        if !*lock(&st.wanted) || alive(&mut lock(&st.child)) {
+            continue;
+        }
+        let port = lock(&st.port).unwrap_or(PREFERRED_PORT);
+        match spawn(&app, &st, port) {
+            Ok(()) => log::info!("FireVoice backend restarted ({} of {} restarts in ten minutes)", lock(&st.restarts).used(), RestartBudget::MAX),
+            Err(e) => {
+                log::error!("could not restart the backend: {e}");
+                *lock(&st.wanted) = false;
+            }
+        }
+    });
+}
+
+/// A line in backend.log (what "Show the log" shows) about something the app did to the backend.
+fn note_in_log(app: &AppHandle, text: &str) {
+    if let Ok(mut f) = OpenOptions::new().append(true).open(log_path(app)) {
+        let _ = writeln!(f, "===== {text} =====");
+    }
 }
 
 fn kill_tree(pid: u32) {
@@ -384,13 +662,36 @@ fn kill_tree(pid: u32) {
     }
 }
 
-/// Stop the managed server and its engine workers (they are its child processes).
+/// Send a signal to every process in a process group (the backend's: the server and its engine workers).
+#[cfg(unix)]
+fn signal_group(pgid: u32, signal: &str) {
+    let _ = Command::new("kill").args([format!("-{signal}"), "--".into(), format!("-{pgid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// End the backend process and every engine worker it started.
+fn terminate(c: &mut Child) {
+    #[cfg(windows)]
+    kill_tree(c.id());
+    #[cfg(unix)]
+    {
+        // ask first: the server stops its workers itself and frees their graphics memory; then make sure
+        signal_group(c.id(), "TERM");
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(5) && matches!(c.try_wait(), Ok(None)) {
+            thread::sleep(Duration::from_millis(100));
+        }
+        signal_group(c.id(), "KILL");
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
+/// Stop the managed server and its engine workers, and do not start it again.
 pub fn stop(st: &Backend) {
-    let mut guard = lock(&st.child);
-    if let Some(mut c) = guard.take() {
-        kill_tree(c.id());
-        let _ = c.kill();
-        let _ = c.wait();
+    *lock(&st.wanted) = false;
+    let child = lock(&st.child).take();
+    if let Some(mut c) = child {
+        terminate(&mut c);
         log::info!("FireVoice backend stopped");
     }
 }
@@ -421,8 +722,8 @@ pub fn backend_logs(app: AppHandle, lines: Option<usize>) -> String {
     all[all.len().saturating_sub(n)..].join("\n")
 }
 
-fn emit(app: &AppHandle, step: u32, steps: u32, message: &str, status: &str, error: Option<String>) {
-    let _ = app.emit("backend-setup", SetupEvent { step, steps, message: message.into(), status: status.into(), error });
+fn emit(app: &AppHandle, step: u32, steps: u32, message: &str, status: StepStatus, error: Option<String>) {
+    let _ = app.emit("backend-setup", SetupEvent { step, steps, message: message.into(), status, error });
 }
 
 type OnLine = Arc<dyn Fn(&str) + Send + Sync>;
@@ -512,8 +813,18 @@ fn step_lines(app: &AppHandle, step: u32, steps: u32, label: &str) -> OnLine {
             return;
         }
         let short: String = line.chars().take(110).collect();
-        emit(&app, step, steps, &format!("{label}: {short}"), "running", None);
+        emit(&app, step, steps, &format!("{label}: {short}"), StepStatus::Running, None);
     })
+}
+
+/// Takes out the environment that points Python somewhere else. A user's PYTHONPATH or PYTHONHOME would mix their
+/// packages into FireVoice's runtime, and a Linux AppImage sets PYTHONHOME to its own mount, which leaves every Python
+/// started from the app (uv's build environments included) without a standard library ("No module named 'encodings'").
+fn clean_python_env(c: &mut Command) -> &mut Command {
+    for k in ["PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE", "VIRTUAL_ENV"] {
+        c.env_remove(k);
+    }
+    c
 }
 
 /// uv, set up to build the runtime: it uses only a Python it downloaded itself, into the runtime folder (never one the
@@ -525,9 +836,8 @@ fn uv_cmd(res: &Path, rt: &Path, args: &[&str]) -> Command {
     c.args(args)
         .env("UV_PYTHON_INSTALL_DIR", rt.join("python"))
         .env("UV_PYTHON_PREFERENCE", "only-managed")
-        .env("UV_LINK_MODE", "hardlink")
-        .env_remove("VIRTUAL_ENV")
-        .env_remove("PYTHONPATH");
+        .env("UV_LINK_MODE", "hardlink");
+    clean_python_env(&mut c);
     c
 }
 
@@ -599,9 +909,9 @@ fn setup_steps(app: &AppHandle, r: &Recipe, res: &Path) -> Result<(), String> {
         return setup_all_at_once(app, r, res, &rt, &log, &py, &wheel);
     };
     let steps = if was_full { 4 } else { 3 };
-    emit(app, 0, steps, "Getting the runtime FireVoice needs", "running", None);
+    emit(app, 0, steps, "Getting the runtime FireVoice needs", StepStatus::Running, None);
     run_logged(app, &log, "Runtime", &mut uv_cmd(res, &rt, &["venv", "--allow-existing", "--python", &r.python, &venv.display().to_string()]), step_lines(app, 0, steps, "Runtime"))?;
-    emit(app, 1, steps, "Installing FireVoice", "running", None);
+    emit(app, 1, steps, "Installing FireVoice", StepStatus::Running, None);
     let spec = format!("{}[{}]", wheel.display(), r.core_extras.join(","));
     run_logged(
         app,
@@ -612,14 +922,15 @@ fn setup_steps(app: &AppHandle, r: &Recipe, res: &Path) -> Result<(), String> {
     )?;
     let mut k = 2;
     if was_full {
-        emit(app, k, steps, "Updating the voice libraries", "running", None);
+        emit(app, k, steps, "Updating the voice libraries", StepStatus::Running, None);
         run_logged(app, &log, "Voice libraries", &mut install_all_cmd(app, r, res, &rt, &py, &lock_file)?, step_lines(app, k, steps, "Voice libraries"))?;
         k += 1;
     }
-    emit(app, k, steps, "Checking that everything works", "running", None);
+    emit(app, k, steps, "Checking that everything works", StepStatus::Running, None);
     let mut check = Command::new(&py);
     let probe = if was_full { "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())" } else { "import firevoice, firevoice.server; print('firevoice', firevoice.__version__)" };
     check.args(["-X", "utf8", "-c", probe]);
+    clean_python_env(&mut check);
     run_logged(app, &log, "Check", &mut check, step_lines(app, k, steps, "Check"))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: was_full })
 }
@@ -630,11 +941,11 @@ fn setup_all_at_once(app: &AppHandle, r: &Recipe, res: &Path, rt: &Path, log: &P
     let torch = [format!("torch=={}", r.torch), format!("torchaudio=={}", r.torch)];
     let steps = 4;
     let pyarg = py.display().to_string();
-    emit(app, 0, steps, "Getting the runtime FireVoice needs", "running", None);
+    emit(app, 0, steps, "Getting the runtime FireVoice needs", StepStatus::Running, None);
     run_logged(app, log, "Runtime", &mut uv_cmd(res, rt, &["venv", "--allow-existing", "--python", &r.python, &venv.display().to_string()]), step_lines(app, 0, steps, "Runtime"))?;
-    emit(app, 1, steps, "Installing GPU support (about 3 GB the first time)", "running", None);
+    emit(app, 1, steps, "Installing GPU support (about 3 GB the first time)", StepStatus::Running, None);
     run_logged(app, log, "GPU support", &mut uv_cmd(res, rt, &["pip", "install", "--python", &pyarg, &torch[0], &torch[1], "--index-url", &r.torch_index]), step_lines(app, 1, steps, "GPU support"))?;
-    emit(app, 2, steps, "Installing FireVoice's voice engine", "running", None);
+    emit(app, 2, steps, "Installing FireVoice's voice engine", StepStatus::Running, None);
     let spec = format!("{}[{}]", wheel.display(), r.extras.join(","));
     let overrides = rt.join("overrides.txt");
     fs::write(&overrides, r.overrides.join("\n")).map_err(|e| e.to_string())?;
@@ -653,9 +964,10 @@ fn setup_all_at_once(app: &AppHandle, r: &Recipe, res: &Path, rt: &Path, log: &P
         ),
         step_lines(app, 2, steps, "FireVoice"),
     )?;
-    emit(app, 3, steps, "Checking that everything works", "running", None);
+    emit(app, 3, steps, "Checking that everything works", StepStatus::Running, None);
     let mut check = Command::new(py);
     check.args(["-X", "utf8", "-c", "import firevoice, firevoice.server, torch; print('firevoice', firevoice.__version__, 'cuda', torch.cuda.is_available())"]);
+    clean_python_env(&mut check);
     run_logged(app, log, "Check", &mut check, step_lines(app, 3, steps, "Check"))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: true })
 }
@@ -676,7 +988,7 @@ impl Drop for SetupGuard {
             if !self.reported {
                 log::error!("background setup stopped unexpectedly");
                 extras_update(&self.app, true, |x| {
-                    x.status = "failed".into();
+                    x.status = ExtrasStatus::Failed;
                     x.error = Some("Setup stopped unexpectedly. Please try again.".into());
                 });
             }
@@ -684,7 +996,7 @@ impl Drop for SetupGuard {
             *lock(&st.setup_running) = false;
             if !self.reported {
                 log::error!("backend setup stopped unexpectedly");
-                emit(&self.app, 0, 4, "Setup failed", "failed", Some("Setup stopped unexpectedly. Please try again.".into()));
+                emit(&self.app, 0, 4, "Setup failed", StepStatus::Failed, Some("Setup stopped unexpectedly. Please try again.".into()));
             }
         }
     }
@@ -692,17 +1004,17 @@ impl Drop for SetupGuard {
 
 /// Build (or update) the core of the bundled runtime in the background. Progress arrives as `backend-setup` events.
 #[tauri::command]
-pub fn backend_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
+pub fn backend_setup(app: AppHandle, st: State<Backend>) -> CommandResult<()> {
     const NO_BUNDLE: &str = "This copy of FireVoice does not include its voice engine, so it cannot be set up from here. Please reinstall FireVoice.";
-    let r = recipe(&app).ok_or(NO_BUNDLE)?;
-    let res = resources_dir(&app).ok_or(NO_BUNDLE)?;
+    let r = recipe(&app).ok_or(CommandError::unsupported(NO_BUNDLE))?;
+    let res = resources_dir(&app).ok_or(CommandError::unsupported(NO_BUNDLE))?;
     if *lock(&st.extras_running) {
-        return Err("FireVoice is still finishing its setup in the background. Try again when it is done.".into());
+        return Err(CommandError::busy("FireVoice is still finishing its setup in the background. Try again when it is done."));
     }
     {
         let mut running = lock(&st.setup_running);
         if *running {
-            return Err("Setup is already running.".into());
+            return Err(CommandError::busy("Setup is already running."));
         }
         *running = true;
     }
@@ -714,16 +1026,16 @@ pub fn backend_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
         guard.reported = true;
         drop(guard); // clears setup_running before the result goes out
         match result {
-            Ok(()) => emit(&app2, 4, 4, "FireVoice is ready", "done", None),
+            Ok(()) => emit(&app2, 4, 4, "FireVoice is ready", StepStatus::Done, None),
             Err(e) => {
                 log::error!("backend setup failed: {e}");
-                emit(&app2, 0, 4, "Setup failed", "failed", Some(e));
+                emit(&app2, 0, 4, "Setup failed", StepStatus::Failed, Some(e));
             }
         }
     });
     if let Err(e) = spawned {
         // the closure (and its guard) was dropped without running, which already cleared the flag
-        return Err(format!("Could not start setup ({e})."));
+        return Err(format!("Could not start setup ({e}).").into());
     }
     Ok(())
 }
@@ -754,13 +1066,13 @@ fn extras_update(app: &AppHandle, force: bool, f: impl FnOnce(&mut Extras)) {
         _ => {}
     }
     let dl_frac = if total > 0 { done as f64 / total as f64 } else { 0.0 };
-    x.progress = match x.stage.as_str() {
-        "download" => W_DOWNLOAD * dl_frac,
-        "install" => W_DOWNLOAD + W_INSTALL * x.install,
-        "check" => W_DOWNLOAD + W_INSTALL,
-        _ => x.progress,
+    x.progress = match x.stage {
+        Some(ExtrasStage::Download) => W_DOWNLOAD * dl_frac,
+        Some(ExtrasStage::Install) => W_DOWNLOAD + W_INSTALL * x.install,
+        Some(ExtrasStage::Check) => W_DOWNLOAD + W_INSTALL,
+        None => x.progress,
     };
-    if x.status == "done" {
+    if x.status == ExtrasStatus::Done {
         x.progress = 1.0;
     }
     if force || x.emitted.is_none_or(|t| now.duration_since(t).as_millis() >= 160) {
@@ -770,7 +1082,7 @@ fn extras_update(app: &AppHandle, force: bool, f: impl FnOnce(&mut Extras)) {
 }
 
 fn item(id: &str, label: &str, total: u64) -> ExtrasItem {
-    ExtrasItem { id: id.into(), label: label.into(), done: 0, total, state: "waiting".into() }
+    ExtrasItem { id: id.into(), label: label.into(), done: 0, total, state: ItemState::Waiting }
 }
 
 fn wheel_label(name: &str) -> String {
@@ -832,14 +1144,14 @@ fn on_download_line(app: &AppHandle, line: &str, problem: &Mutex<Option<String>>
                 if total > 0 {
                     i.total = total;
                 }
-                i.state = "active".into();
+                i.state = ItemState::Active;
             });
             x.message = format!("Downloading {}", wheel_label(&name));
         }),
         Some("done") => extras_update(app, true, |x| {
             set_item(x, &format!("wheel:{name}"), |i| {
                 i.done = i.total;
-                i.state = "done".into();
+                i.state = ItemState::Done;
             });
         }),
         _ => {}
@@ -859,7 +1171,7 @@ fn on_install_line(app: &AppHandle, line: &str) {
             x.pending.insert(name.to_string(), size);
             set_item(x, "libs", |i| {
                 i.total += size;
-                i.state = "active".into();
+                i.state = ItemState::Active;
             });
             x.message = format!("Downloading {name}");
         } else if let Some(name) = l.strip_prefix("Downloaded ") {
@@ -880,7 +1192,7 @@ fn on_install_line(app: &AppHandle, line: &str) {
             x.install = 1.0;
             set_item(x, "libs", |i| {
                 i.done = i.total;
-                i.state = "done".into();
+                i.state = ItemState::Done;
             });
             x.message = "Installed".into();
         } else if !l.starts_with("@@") && !l.starts_with('+') && !l.starts_with('-') && !l.starts_with("Using ") {
@@ -899,7 +1211,7 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
 
     // 1. torch and torchaudio, with exact progress; if this fails, uv downloads them in step 2 instead
     extras_update(app, true, |x| {
-        x.stage = "download".into();
+        x.stage = Some(ExtrasStage::Download);
         x.message = "Getting ready to download GPU support".into();
     });
     let script = rt.join("fetch_wheels.py");
@@ -909,9 +1221,8 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
         .args(["-X", "utf8", "-I", &script.display().to_string(), "--index", &r.torch_index, "--dest", &wheels.display().to_string()])
         .arg(format!("torch=={}", r.torch))
         .arg(format!("torchaudio=={}", r.torch))
-        .env("PYTHONUNBUFFERED", "1")
-        .env_remove("PYTHONPATH")
-        .env_remove("PYTHONHOME");
+        .env("PYTHONUNBUFFERED", "1");
+    clean_python_env(&mut fetch);
     let a = app.clone();
     let problem: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let p2 = problem.clone();
@@ -922,36 +1233,37 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
         }
         log::warn!("the app's own torch download failed, uv downloads it instead: {e}");
         extras_update(app, true, |x| {
-            for i in x.items.iter_mut().filter(|i| i.id.starts_with("wheel:") && i.state != "done") {
-                i.state = "waiting".into();
+            for i in x.items.iter_mut().filter(|i| i.id.starts_with("wheel:") && i.state != ItemState::Done) {
+                i.state = ItemState::Waiting;
             }
         });
     }
 
     // 2. everything else the runtime needs (only adds packages: every version was pinned at build time)
     extras_update(app, true, |x| {
-        x.stage = "install".into();
+        x.stage = Some(ExtrasStage::Install);
         x.install = 0.0;
         x.message = "Installing the voice libraries".into();
-        set_item(x, "libs", |i| i.state = "active".into());
+        set_item(x, "libs", |i| i.state = ItemState::Active);
     });
     let a = app.clone();
     run_logged(app, &log, "Voice libraries", &mut install_all_cmd(app, r, res, &rt, &py, lock_file)?, Arc::new(move |l: &str| on_install_line(&a, l)))?;
     extras_update(app, true, |x| {
         for i in x.items.iter_mut().filter(|i| i.id != "check") {
             i.done = i.total;
-            i.state = "done".into();
+            i.state = ItemState::Done;
         }
     });
 
     // 3. it all loads
     extras_update(app, true, |x| {
-        x.stage = "check".into();
+        x.stage = Some(ExtrasStage::Check);
         x.message = "Checking that everything works".into();
-        set_item(x, "check", |i| i.state = "active".into());
+        set_item(x, "check", |i| i.state = ItemState::Active);
     });
     let mut check = Command::new(&py);
     check.args(["-X", "utf8", "-c", "import firevoice, torch, torchaudio; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"]);
+    clean_python_env(&mut check);
     run_logged(app, &log, "Check", &mut check, Arc::new(|_: &str| {}))?;
     write_installed(app, &Installed { version: r.version.clone(), wheel: r.wheel.clone(), full: true })
 }
@@ -959,22 +1271,22 @@ fn finish_steps(app: &AppHandle, r: &Recipe, res: &Path, lock_file: &Path) -> Re
 /// The background half of the setup: torch and the rest, while the server already runs. Progress arrives as
 /// `backend-extras` events. Does nothing when everything is already installed.
 #[tauri::command]
-pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), String> {
+pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> CommandResult<()> {
     let (mode, _, ready, full_ready) = resolve(&app);
-    if mode != "bundled" || full_ready {
+    if mode != RuntimeMode::Bundled || full_ready {
         extras_update(&app, true, |x| {
-            x.status = "done".into();
+            x.status = ExtrasStatus::Done;
         });
         return Ok(());
     }
     if !ready {
         return Err("FireVoice's voice engine is not set up yet.".into());
     }
-    let r = recipe(&app).ok_or("This copy of FireVoice does not include its voice engine.")?;
-    let res = resources_dir(&app).ok_or("This copy of FireVoice does not include its voice engine.")?;
-    let lock_file = constraints(&r, &res).ok_or("This copy of FireVoice has no list of the packages it needs.")?;
+    let r = recipe(&app).ok_or(CommandError::unsupported("This copy of FireVoice does not include its voice engine."))?;
+    let res = resources_dir(&app).ok_or(CommandError::unsupported("This copy of FireVoice does not include its voice engine."))?;
+    let lock_file = constraints(&r, &res).ok_or(CommandError::unsupported("This copy of FireVoice has no list of the packages it needs."))?;
     if *lock(&st.setup_running) {
-        return Err("Setup is already running.".into());
+        return Err(CommandError::busy("Setup is already running."));
     }
     {
         let mut running = lock(&st.extras_running);
@@ -985,8 +1297,8 @@ pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), St
     }
     extras_update(&app, true, |x| {
         *x = Extras {
-            status: "running".into(),
-            stage: "download".into(),
+            status: ExtrasStatus::Running,
+            stage: Some(ExtrasStage::Download),
             message: "Starting…".into(),
             items: vec![
                 item("wheel:torch", &wheel_label("torch"), 0),
@@ -1004,24 +1316,24 @@ pub fn backend_finish_setup(app: AppHandle, st: State<Backend>) -> Result<(), St
         drop(guard);
         match result {
             Ok(()) => extras_update(&app2, true, |x| {
-                x.status = "done".into();
+                x.status = ExtrasStatus::Done;
                 x.message = "Everything is installed".into();
                 for i in x.items.iter_mut() {
                     i.done = i.total;
-                    i.state = "done".into();
+                    i.state = ItemState::Done;
                 }
             }),
             Err(e) => {
                 log::error!("background setup failed: {e}");
                 extras_update(&app2, true, |x| {
-                    x.status = "failed".into();
+                    x.status = ExtrasStatus::Failed;
                     x.error = Some(e);
                 });
             }
         }
     });
     if let Err(e) = spawned {
-        return Err(format!("Could not start setup ({e})."));
+        return Err(format!("Could not start setup ({e}).").into());
     }
     Ok(())
 }

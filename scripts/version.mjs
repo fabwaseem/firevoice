@@ -16,7 +16,7 @@ const FILES = [
   { file: "package.json", re: /^(\s*"version":\s*")([^"]+)(")/m },
   { file: "src-tauri/tauri.conf.json", re: /^(\s*"version":\s*")([^"]+)(")/m },
   { file: "src-tauri/Cargo.toml", re: /^(version\s*=\s*")([^"]+)(")/m },
-  { file: "src-tauri/Cargo.lock", re: /(name = "firevoice-desktop"\r?\nversion = ")([^"]+)(")/ },
+  { file: "src-tauri/Cargo.lock", re: /(name = "firevoice"\r?\nversion = ")([^"]+)(")/ },
   { file: "backend/pyproject.toml", re: /^(version\s*=\s*")([^"]+)(")/m },
   { file: "backend/src/firevoice/__init__.py", re: /^(__version__\s*=\s*")([^"]+)(")/m },
 ];

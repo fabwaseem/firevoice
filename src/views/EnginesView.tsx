@@ -31,7 +31,7 @@ export function EnginesView() {
       {gpu.name}
       {gpu.vram_total_gb != null && gpu.vram_free_gb != null && (
         <>
-          {" "}· <span className="tabular">{fmtGB(gpu.vram_free_gb)}</span> free of <span className="tabular">{fmtGB(gpu.vram_total_gb)}</span> GPU memory
+          {" "}has <span className="tabular">{fmtGB(gpu.vram_free_gb)}</span> free of <span className="tabular">{fmtGB(gpu.vram_total_gb)}</span> GPU memory
         </>
       )}
     </>
@@ -83,7 +83,7 @@ export function EnginesView() {
             if (!list.length) return null;
             return (
               <section key={task}>
-                <h2 className="mb-3 text-[12px] font-semibold tracking-[0.08em] text-faint uppercase">{title}</h2>
+                <h2 className="mb-3 text-[12.5px] font-medium text-faint">{title}</h2>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                   {list.map((e) => (
                     <EngineCard key={e.name} engine={e} />

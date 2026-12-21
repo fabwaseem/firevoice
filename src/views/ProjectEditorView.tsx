@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -115,7 +116,23 @@ export function ProjectEditorView() {
       if (!p || !projectId) return;
       pending.current = null;
       if (timer.current) clearTimeout(timer.current);
-      void api.updateProject(projectId, { chapters: p.chapters, title: p.title }).catch(() => undefined);
+      // the editor may be gone by now: a failed save must not lose the edit without a word, so say so and offer to
+      // send it again from wherever the person is
+      const retry = () =>
+        api.updateProject(projectId, { chapters: p.chapters, title: p.title }).then(
+          (proj) => {
+            qc.setQueryData(qk.project(proj.id), proj);
+            void qc.invalidateQueries({ queryKey: qk.projects });
+          },
+          (e) => {
+            toast.error(`Your last edits to “${p.title}” were not saved`, {
+              description: errMessage(e),
+              duration: Infinity,
+              action: { label: "Try again", onClick: () => void retry() },
+            });
+          },
+        );
+      void retry();
     };
     window.addEventListener("pagehide", send);
     window.addEventListener("beforeunload", send);
@@ -124,7 +141,7 @@ export function ProjectEditorView() {
       window.removeEventListener("beforeunload", send);
       send();
     };
-  }, [projectId]);
+  }, [projectId, qc]);
 
   // follow a "render changed" job: refresh statuses as paragraphs finish
   useEffect(() => {
@@ -139,8 +156,9 @@ export function ProjectEditorView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.data?.status, job.data?.progress]);
 
-  if (q.isLoading || !draft) return <div className="page-width space-y-3"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
-  if (q.isError || !p) return <LoadError message={errMessage(q.error)} retry={() => void q.refetch()} />;
+  if (q.isError) return <LoadError message={errMessage(q.error)} retry={() => void q.refetch()} />;
+  if (q.isLoading || (p && !draft)) return <div className="page-width space-y-3"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
+  if (!p || !draft) return <LoadError message="This project was not found. It may have been deleted." retry={() => void q.refetch()} />;
 
   const c = (p.counts ?? {}) as Partial<Record<string, number>>;
   const counts = { rendered: c.rendered ?? 0, locked: c.locked ?? 0, stale: c.stale ?? 0, draft: c.draft ?? 0 };
@@ -262,14 +280,14 @@ export function ProjectEditorView() {
   return (
     <div className="page-width">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link to="/projects" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2 text-[13px] text-ink-2 hover:bg-surface-3"><ArrowLeft className="size-4" />Projects</Link>
+        <Link to="/projects" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-ink-2 hover:bg-surface-3"><ArrowLeft className="size-4" />Projects</Link>
         <input aria-label="Project title" value={title} onChange={(e) => { setTitle(e.target.value); edit(draft, e.target.value); }}
           className="min-w-[200px] flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-[24px] font-bold tracking-tight text-ink hover:border-line focus:border-fire focus:outline-none" />
         <Badge tone="ok">{counts.rendered + counts.locked} ready</Badge>
         {counts.stale > 0 && <Badge tone="warn">{counts.stale} changed</Badge>}
         {counts.draft > 0 && <Badge>{counts.draft} draft</Badge>}
-        <Badge>{p.words} words · {fmtTime(p.duration)}</Badge>
-        <span className={cn("text-[12px]", saving === "error" ? "text-bad" : "text-muted")}>{saving === "saving" ? "Saving…" : saving === "error" ? "Not saved" : "Saved"}</span>
+        <Badge>{p.words} words, {fmtTime(p.duration)}</Badge>
+        <span role="status" className={cn("text-[12px]", saving === "error" ? "text-bad" : "text-muted")}>{saving === "saving" ? "Saving…" : saving === "error" ? "Not saved" : "Saved"}</span>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -290,17 +308,17 @@ export function ProjectEditorView() {
 
       <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
         <summary className="cursor-pointer text-[14px] font-semibold text-ink">
-          Defaults <span className="ml-2 text-[12.5px] font-normal text-muted">voice {voiceName(p.defaults.voice)}{styled ? ` · style ${p.defaults.style ?? "conversational"}` : ""} · used by every paragraph without its own</span>
+          Defaults <span className="ml-2 text-[12.5px] font-normal text-muted">voice {voiceName(p.defaults.voice)}{styled ? `, style ${p.defaults.style ?? "conversational"}` : ""}, used by every paragraph without its own</span>
         </summary>
         <div className="mt-3 grid gap-3 md:grid-cols-4">
           <div><Label icon={<Mic2 />}>Voice</Label>
-            <NativeSelect value={p.defaults.voice ?? "default"} onChange={(e) => void setDefaults({ voice: e.target.value })}>
+            <NativeSelect aria-label="Default voice" value={p.defaults.voice ?? "default"} onChange={(e) => void setDefaults({ voice: e.target.value })}>
               <option value="default">Default voice</option>
-              {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}</option>)}
+              <VoiceOptions voices={voices} />
             </NativeSelect></div>
           {styled ? (
             <div><Label icon={<Palette />}>Style</Label>
-              <NativeSelect value={p.defaults.style ?? "conversational"} onChange={(e) => void setDefaults({ style: e.target.value })}>
+              <NativeSelect aria-label="Default style" value={p.defaults.style ?? "conversational"} onChange={(e) => void setDefaults({ style: e.target.value })}>
                 {(styles.data ?? []).map((s) => <option key={s.name} value={s.name}>{s.title || s.name}</option>)}
               </NativeSelect></div>
           ) : (
@@ -308,9 +326,9 @@ export function ProjectEditorView() {
               <StylesNeedFirebrand offerSwitch={false} /></div>
           )}
           <div><Label icon={<Timer />}>Pause between paragraphs (ms)</Label>
-            <Input type="number" min={0} max={30000} defaultValue={p.defaults.paragraph_gap_ms ?? 700} onBlur={(e) => void setDefaults({ paragraph_gap_ms: Number(e.target.value) })} /></div>
+            <Input aria-label="Pause between paragraphs (ms)" type="number" min={0} max={30000} defaultValue={p.defaults.paragraph_gap_ms ?? 700} onBlur={(e) => void setDefaults({ paragraph_gap_ms: Number(e.target.value) })} /></div>
           <div><Label icon={<Timer />}>Pause between chapters (ms)</Label>
-            <Input type="number" min={0} max={30000} defaultValue={p.defaults.chapter_gap_ms ?? 2500} onBlur={(e) => void setDefaults({ chapter_gap_ms: Number(e.target.value) })} /></div>
+            <Input aria-label="Pause between chapters (ms)" type="number" min={0} max={30000} defaultValue={p.defaults.chapter_gap_ms ?? 2500} onBlur={(e) => void setDefaults({ chapter_gap_ms: Number(e.target.value) })} /></div>
         </div>
       </details>
 
@@ -326,7 +344,7 @@ export function ProjectEditorView() {
                 <input aria-label="Chapter title" value={ch.title}
                   onChange={(e) => edit(draft.map((c, i) => (i === ci ? { ...c, title: e.target.value } : c)))}
                   className="flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-[16px] font-semibold text-ink hover:border-line focus:border-fire focus:outline-none" />
-                <span className="text-[12px] text-muted">{ch.paragraphs.length} paragraph{ch.paragraphs.length === 1 ? "" : "s"} · {fmtTime(server?.duration ?? 0)}</span>
+                <span className="text-[12px] text-muted">{ch.paragraphs.length} paragraph{ch.paragraphs.length === 1 ? "" : "s"}, {fmtTime(server?.duration ?? 0)}</span>
                 {ch.id && (
                   <Tooltip content="Play the chapter">
                     <Button size="icon-sm" variant="ghost" aria-label="Play chapter" onClick={() => play(`ch:${ch.id}`, api.chapterAudioUrl(projectId, ch.id!))}>
@@ -361,7 +379,7 @@ export function ProjectEditorView() {
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           <NativeSelect aria-label="Voice for this paragraph" className="h-7 w-auto max-w-56 text-[12px]" value={para.voice ?? ""} onChange={(e) => update({ voice: e.target.value || null })}>
                             <option value="">Project voice</option>
-                            {(voices.data ?? []).map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name || v.voice_id}</option>)}
+                            <VoiceOptions voices={voices} />
                           </NativeSelect>
 {styled && (
                           <NativeSelect aria-label="Style for this paragraph" className="h-7 w-auto max-w-44 text-[12px]" value={para.style ?? ""} onChange={(e) => update({ style: e.target.value || null })}>
@@ -450,7 +468,7 @@ function CheckCard({ check }: { check: AudiobookCheck }) {
   return (
     <Card className="mb-4 overflow-x-auto p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ClipboardCheck className="size-4 shrink-0 text-fire" />Audiobook check</h3>
+        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ClipboardCheck className="size-4 shrink-0 text-faint" />Audiobook check</h3>
         <Badge tone={check.pass ? "ok" : "warn"}>{check.pass ? "Every chapter passes" : "Some checks fail"}</Badge>
         <span className="text-[12px] text-muted">{check.master ? "with the audiobook master" : "as rendered; turn on Audiobook master to fix loudness and peaks on export"}</span>
       </div>

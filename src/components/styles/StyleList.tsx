@@ -22,8 +22,8 @@ export function StyleList({ styles, selected, onSelect }: { styles: Style[]; sel
 function Group({ title, items, selected, onSelect }: { title: string; items: Style[]; selected: string | null; onSelect: (n: string) => void }) {
   return (
     <section>
-      <h3 className="mb-1.5 px-1 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-        {title} <span className="text-faint">· {items.length}</span>
+      <h3 className="mb-1.5 px-1 text-[12.5px] font-medium text-muted">
+        {title} <span className="ml-1 text-faint tabular">{items.length}</span>
       </h3>
       <ul className="flex flex-col gap-0.5">
         {items.map((s, i) => {
@@ -42,7 +42,6 @@ function Group({ title, items, selected, onSelect }: { title: string; items: Sty
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className={cn("truncate text-[13.5px] font-semibold", on ? "text-fire" : "text-ink")}>{s.title || s.name}</span>
-                    <span className="truncate font-mono text-[11px] text-faint">{s.name}</span>
                   </span>
                   <span className="mt-0.5 block truncate text-[12px] text-muted">{s.description ? truncate(s.description, 70) : s.instruct ? truncate(s.instruct, 70) : "—"}</span>
                 </span>

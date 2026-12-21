@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Timer, Users } from "@/components/icons";
 import { api } from "@/lib/api/client";
-import { errMessage, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
-import type { DialogueResult } from "@/lib/api/types";
+import { errMessage, useHealth, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
+import type { DialogueMix } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { useStudio } from "@/stores/studio";
 import { useActsStyles } from "@/lib/styles";
@@ -34,7 +35,7 @@ export function DialogueView() {
   const [turnsCount, setTurnsCount] = useSessionState("dialogue.turnsCount", 0);
   const [gap, setGap] = useSessionState("dialogue.gap", 350);
   const [busy, setBusy] = useSessionState<string | null>("dialogue.busy", null);
-  const [result, setResult] = useSessionState<(DialogueResult & { url: string; blob: Blob }) | null>("dialogue.result", null);
+  const [result, setResult] = useSessionState<(DialogueMix & { url: string }) | null>("dialogue.result", null);
   const [now, setNow] = useState(0);
   const player = useRef<HTMLAudioElement>(null);
   const preview = useRef<HTMLAudioElement | null>(null);
@@ -44,7 +45,8 @@ export function DialogueView() {
     return () => clearTimeout(t);
   }, [script]);
 
-  const detect = async (text = script) => {
+  const online = useHealth().isSuccess;
+  const detect = async (text = script, quiet = false) => {
     if (!text.trim()) {
       toast.error("Write a script first");
       return;
@@ -54,20 +56,22 @@ export function DialogueView() {
       setSpeakers(r.speakers);
       setCast(r.cast);
       setTurnsCount(r.turns.length);
+      detected.current = true;
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!quiet) toast.error(errMessage(e));
     }
   };
 
   // the cast is ready as soon as the page opens with a script (the example on a first visit)
+  // (only once the engine answers, and quietly: opening the page while it is offline is not an error)
   const detected = useRef(false);
   useEffect(() => {
-    if (!detected.current && script.trim() && speakers.length === 0) {   // a cast from an earlier visit stays
+    if (online && !detected.current && script.trim() && speakers.length === 0) {   // a cast from an earlier visit stays
       detected.current = true;
-      void detect(script);
+      void detect(script, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [online]);
 
   // Speak's engine is the default for every speaker, but only when it is a speech engine that is set up
   const speechEngines = useEngines("tts");
@@ -86,9 +90,8 @@ export function DialogueView() {
   const render = async () => {
     setBusy("render");
     try {
-      const r = await api.dialogue({ ...body(), format: "mp3", response: "json" });
-      const blob = new Blob([Uint8Array.from(atob(r.audio_base64), (c) => c.charCodeAt(0))], { type: "audio/mpeg" });
-      setResult({ ...r, blob, url: URL.createObjectURL(blob) });
+      const r = await api.dialogue({ ...body(), format: "mp3" });
+      setResult({ ...r, url: URL.createObjectURL(r.blob) });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
       toast.error(errMessage(e));
@@ -116,7 +119,7 @@ export function DialogueView() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Card className="p-4">
           <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><FileText className="size-4 shrink-0 text-fire" />Script</h3>
+            <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><FileText className="size-4 shrink-0 text-faint" />Script</h3>
             <div className="flex-1" />
             <Button size="sm" variant="ghost" onClick={() => { setScript(EXAMPLE); void detect(EXAMPLE); }} leading={<Lightbulb className="size-3.5" />}>Example</Button>
           </div>
@@ -128,11 +131,11 @@ export function DialogueView() {
           </p>
           <div className="mt-2 flex items-center gap-2">
             <Button variant="outline" leading={<Search className="size-4" />} onClick={() => void detect()}>Find speakers</Button>
-            {turnsCount > 0 && <span className="text-[12.5px] text-muted">{turnsCount} turns · {speakers.length} speaker{speakers.length === 1 ? "" : "s"}</span>}
+            {turnsCount > 0 && <span className="text-[12.5px] text-muted">{turnsCount} turns, {speakers.length} speaker{speakers.length === 1 ? "" : "s"}</span>}
           </div>
         </Card>
         <Card className="p-4">
-          <h3 className="mb-2 text-[14px] font-semibold text-ink flex items-center gap-2"><Users className="size-4 shrink-0 text-fire" />Cast</h3>
+          <h3 className="mb-2 text-[14px] font-semibold text-ink flex items-center gap-2"><Users className="size-4 shrink-0 text-faint" />Cast</h3>
           {speakers.length === 0 ? (
             <EmptyState icon={<MessagesSquare className="size-5" />} title="No speakers yet" description="Write a script and press Find speakers." />
           ) : (
@@ -145,7 +148,7 @@ export function DialogueView() {
                     <ArtTile seed={c.voice ?? n} image={api.voiceAvatarUrl(v)} className="size-9 shrink-0 text-[11px] font-bold">{v?.avatar ? null : n.slice(0, 2).toUpperCase()}</ArtTile>
                     <span className="w-24 shrink-0 truncate text-[13.5px] font-semibold text-ink">{n}</span>
                     <NativeSelect aria-label={`Voice for ${n}`} value={c.voice ?? ""} onChange={(e) => setCast({ ...cast, [n]: { ...c, voice: e.target.value } })}>
-                      {(voices.data ?? []).map((x) => <option key={x.voice_id} value={x.voice_id}>{x.name || x.voice_id}</option>)}
+                      <VoiceOptions voices={voices} />
                     </NativeSelect>
 {styled && (
                     <NativeSelect aria-label={`Style for ${n}`} className="w-36 shrink-0" value={c.style ?? ""} onChange={(e) => setCast({ ...cast, [n]: { ...c, style: e.target.value || undefined } })}>
@@ -166,7 +169,7 @@ export function DialogueView() {
           )}
           <div className="mt-4">
             <Label hint={`${gap} ms`} icon={<Timer />}>Pause between speakers</Label>
-            <Slider value={gap} min={0} max={1500} step={50} onChange={setGap} />
+            <Slider value={gap} min={0} max={1500} step={50} onChange={setGap} ariaLabel="Pause between speakers" />
           </div>
           <Button className="mt-3" variant="primary" leading={<Play className="size-4" />} onClick={render} disabled={!speakers.length || !!busy} loading={busy === "render"}>
             Render dialogue

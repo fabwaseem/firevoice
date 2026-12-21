@@ -1,14 +1,9 @@
 import { useEffect, useState } from "react";
-import { hotkeyLabels, onDictation, type DictationStateEvent } from "@/lib/dictation";
+import { hotkeyLabels, onDictation, type SpotlightPosition } from "@/lib/dictation";
 import { DEFAULT_DICTATION, type DictationConfig } from "@/stores/dictation";
 
 /** The first-dictation guide: the screen dims around the pill (the shell puts this window over the whole screen, under
  * the pill, and says where the pill is), with a word above it on what to do. It fades itself when listening ends. */
-
-interface Spot {
-  x: number;
-  y: number;
-}
 
 function savedConfig(): DictationConfig {
   try {
@@ -20,14 +15,14 @@ function savedConfig(): DictationConfig {
 }
 
 export function Spotlight() {
-  const [spot, setSpot] = useState<Spot | null>(null);
+  const [spot, setSpot] = useState<SpotlightPosition | null>(null);
   const [on, setOn] = useState(false);
   const [cfg, setCfg] = useState<DictationConfig>(DEFAULT_DICTATION);
 
   useEffect(() => {
     let frame = 0;
     const subs = [
-      onDictation<Spot>("spotlight", (s) => {
+      onDictation("spotlight", (s) => {
         setCfg(savedConfig());
         setSpot(s);
         setOn(false);
@@ -35,7 +30,7 @@ export function Spotlight() {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)));
       }),
-      onDictation<DictationStateEvent>("dictation", (e) => {
+      onDictation("dictation", (e) => {
         if (e.state !== "starting" && e.state !== "listening") setOn(false);
       }),
     ];

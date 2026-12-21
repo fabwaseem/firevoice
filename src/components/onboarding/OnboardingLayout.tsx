@@ -50,7 +50,7 @@ export function Stepper({ steps, current }: { steps: StepInfo[]; current: string
               <span
                 className={cn(
                   "flex size-6 shrink-0 items-center justify-center rounded-full text-[11.5px] font-semibold tabular transition-colors",
-                  done ? "bg-fire text-white" : on ? "fire-gradient text-white shadow-[0_0_0_4px_var(--fire-soft)]" : "border border-line-strong text-faint",
+                  done ? "bg-fire text-white" : on ? "fire-gradient text-white" : "border border-line-strong text-faint",
                 )}
               >
                 {done ? <Check className="size-3.5" strokeWidth={3} /> : n + 1}
@@ -101,12 +101,13 @@ export function OnboardingFrame({
   );
 }
 
-/** A step's heading, centred: a small label, the title and one line of explanation. */
+/** A step's heading, centred: the title and one line of explanation. `eyebrow` names the step for screen readers
+ * only: the step bar above already shows it, so it is not printed twice. */
 export function StepHeader({ eyebrow, title, children }: { eyebrow: string; title: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-8 text-center">
-      <div className="mb-2 text-[12px] font-semibold tracking-[0.12em] text-fire uppercase">{eyebrow}</div>
-      <h1 className="text-[30px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink">{title}</h1>
+      <span className="sr-only">{eyebrow}: </span>
+      <h1 className="text-[38px] leading-[1.08] font-semibold text-ink">{title}</h1>
       {children && <p className="mx-auto mt-2.5 max-w-[520px] text-[14.5px] leading-relaxed text-muted">{children}</p>}
     </header>
   );

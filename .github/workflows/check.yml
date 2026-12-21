@@ -1,0 +1,42 @@
+# Compiles the desktop app for every system on each push, so code only one system builds (macOS-only blocks) cannot
+# break a release unnoticed. Type-checks only: no bundle, no signing, no secrets.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev libxcb-xfixes0-dev libxcb-shape0-dev \
+            libxcb-render0-dev libx11-dev libxtst-dev libxi-dev
+      # the app embeds the built page; an empty folder is enough to type-check
+      - run: mkdir -p dist
+        shell: bash
+      # tauri.macos.conf.json turns on macOSPrivateApi, and tauri's build script checks that Cargo.toml lists the
+      # matching feature. `tauri build` writes it into Cargo.toml for the build; a plain cargo run must do the same.
+      - name: macOS window feature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: sed -i '' 's/^tauri = { version = "2", features = \["tray-icon"\] }/tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }/' Cargo.toml && grep '^tauri = .*macos-private-api' Cargo.toml
+        working-directory: src-tauri
+      - run: cargo check --locked
+        working-directory: src-tauri
+      - run: cargo test --locked -q
+        working-directory: src-tauri

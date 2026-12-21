@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "dragDropEnabled": false,
         "title": "FireVoice",
         "width": 1380,
         "height": 880,
@@ -107,6 +108,7 @@
     },
     "macOS": {
       "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "11.0",
       "dmg": {
         "background": "installer/dmg-background.png",

@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type Tone = "neutral" | "fire" | "ok" | "warn" | "bad" | "info";
@@ -11,6 +11,22 @@ const tones: Record<Tone, string> = {
   bad: "bg-bad-soft text-bad",
   info: "bg-info-soft text-info",
 };
+
+/** Arrow keys, Home and End move between the options of a radio group and pick the one they land on, as radio groups
+ * do everywhere else. Put it on the element with role="radiogroup". */
+export function radioKeys(e: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step === undefined && e.key !== "Home" && e.key !== "End") return;
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')).filter(
+    (r) => !r.hasAttribute("disabled") && r.getAttribute("aria-disabled") !== "true",
+  );
+  if (!radios.length) return;
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  const next = e.key === "Home" ? 0 : e.key === "End" ? radios.length - 1 : (Math.max(at, 0) + (step ?? 0) + radios.length) % radios.length;
+  e.preventDefault();
+  radios[next].focus();
+  radios[next].click();
+}
 
 export function Badge({ tone = "neutral", className, dot, children, ...rest }: HTMLAttributes<HTMLSpanElement> & { tone?: Tone; dot?: boolean }) {
   return (
@@ -63,7 +79,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-[11px] bg-surface-3 p-0.5", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} onKeyDown={radioKeys} className={cn("inline-flex items-center gap-0.5 rounded-md bg-surface-3 p-0.5", className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -74,9 +90,9 @@ export function Segmented<T extends string>({
             aria-checked={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-[9px] font-medium whitespace-nowrap transition-[background,color,box-shadow]",
+              "inline-flex items-center gap-1.5 rounded-sm font-medium whitespace-nowrap transition-[background,color,box-shadow]",
               size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]",
-              on ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+              on ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.12)]" : "text-muted hover:text-ink",
             )}
           >
             {o.icon}
@@ -130,11 +146,11 @@ export function Equalizer({ className, active = true }: { className?: string; ac
   );
 }
 
-export function ProgressBar({ value, className, tone = "fire" }: { value: number; className?: string; tone?: "fire" | "ok" | "info" }) {
+export function ProgressBar({ value, className, tone = "fire", label = "Progress" }: { value: number; className?: string; tone?: "fire" | "ok" | "info"; label?: string }) {
   const w = Math.max(0, Math.min(100, value * 100));
   const color = { fire: "fire-gradient", ok: "bg-ok", info: "bg-info" }[tone];
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)} role="progressbar" aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn("h-full rounded-full transition-[width] duration-300", color)} style={{ width: `${w}%` }} />
     </div>
   );
@@ -151,19 +167,47 @@ export function ArtTile({ seed, className, children, image }: { seed: string; cl
       </div>
     );
   }
+  // the brand's own range, red-orange to amber, so tiles sit with the voice portraits instead of a rainbow;
+  // the seed only moves the hue a little and the light's angle
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  const hue = h % 360;
-  const hue2 = (hue + 40 + (h % 60)) % 360;
+  const hue = 6 + (h % 30);
+  const angle = 120 + (h % 70);
   return (
     <div
-      className={cn("relative flex items-center justify-center overflow-hidden rounded-lg text-white", className)}
+      className={cn("relative flex items-center justify-center overflow-hidden rounded-lg text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]", className)}
       style={{
-        background: `radial-gradient(120% 120% at 20% 10%, hsl(${hue2} 80% 70%), transparent 60%), linear-gradient(145deg, hsl(${hue} 70% 55%), hsl(${(hue + 300) % 360} 60% 40%))`,
+        background: `linear-gradient(${angle}deg, hsl(${hue + 8} 92% 62%), hsl(${hue} 82% 46%))`,
       }}
       aria-hidden
     >
       {children}
+    </div>
+  );
+}
+
+/** Why the action beside it cannot run yet, in one short line ("Choose a recording first."). Shown instead of leaving
+ * a greyed-out button to explain itself; announced politely when it changes. */
+export function ActionHint({ children, className }: { children?: ReactNode; className?: string }) {
+  if (!children) return null;
+  return (
+    <p role="status" className={cn("text-[12.5px] text-faint", className)}>
+      {children}
+    </p>
+  );
+}
+
+/** A list or panel that could not load, inside a card: what failed and a way to try again (not an empty state, which
+ * would say there is nothing there). */
+export function InlineError({ what, retry, className }: { what: string; retry?: () => void; className?: string }) {
+  return (
+    <div role="alert" className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-bad-soft px-3 py-2.5 text-[13px] text-bad", className)}>
+      <span>Could not load {what}. Check that FireVoice is running.</span>
+      {retry && (
+        <button type="button" onClick={retry} className="rounded-md px-2 py-1 font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-bad/40">
+          Try again
+        </button>
+      )}
     </div>
   );
 }

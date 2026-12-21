@@ -176,8 +176,8 @@ export function DictionaryView() {
           { icon: Keyboard, title: "Dictation", text: "Spelled your way, and fixed when misheard." },
           { icon: Mic, title: "Transcription", text: "Expected and spelled your way." },
         ].map(({ icon: Icon, title, text }) => (
-          <div key={title} className="flex items-start gap-2.5 rounded-[12px] bg-surface-2 px-3.5 py-3">
-            <span className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-fire-soft text-fire">
+          <div key={title} className="flex items-start gap-2.5 rounded-lg bg-surface-2 px-3.5 py-3">
+            <span className="grid size-7 shrink-0 place-items-center rounded-sm bg-fire-soft text-fire">
               <Icon className="size-3.5" />
             </span>
             <span className="min-w-0">
@@ -255,7 +255,7 @@ export function DictionaryView() {
       <Card className="mb-4 p-4">
         <Label icon={<Play />}>Try it</Label>
         <div className="flex gap-2">
-          <Input
+          <Input aria-label="Try it: text to hear"
             value={test}
             placeholder="Type a sentence to see what the voices will read"
             onChange={(e) => setTest(e.target.value)}
@@ -345,12 +345,16 @@ function WordRow({ r, onChanged, play }: { r: DictRule; onChanged: () => void; p
     setHeardDraft(null);
     if (h && !heard.some((x) => x.toLowerCase() === h.toLowerCase()) && h.toLowerCase() !== v.match.toLowerCase()) void setHeard([...heard, h]);
   };
+  const [removing, setRemoving] = useState(false);
   const remove = async () => {
+    if (removing) return;
+    setRemoving(true);
     try {
       await api.removeRule(r.id);
       onChanged();
     } catch (e) {
       toast.error(errMessage(e));
+      setRemoving(false);
     }
   };
   const hear = async () => {
@@ -423,14 +427,14 @@ function WordRow({ r, onChanged, play }: { r: DictRule; onChanged: () => void; p
             </Button>
           </Tooltip>
           <Tooltip content="Delete">
-            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.match}`} onClick={remove} className="hover:text-bad">
+            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.match}`} onClick={remove} loading={removing} className="hover:text-bad">
               <Trash2 className="size-4" />
             </Button>
           </Tooltip>
         </div>
       </div>
       {open && (
-        <div className="mt-3 flex flex-wrap gap-6 rounded-[10px] bg-surface-2 px-3 py-2.5">
+        <div className="mt-3 flex flex-wrap gap-6 rounded-md bg-surface-2 px-3 py-2.5">
           <Switch checked={v.case} onChange={(c) => setV({ ...v, case: c })} label="Exact casing only" />
           <Switch checked={!v.whole_word} onChange={(c) => setV({ ...v, whole_word: !c })} label="Also inside longer words" />
         </div>

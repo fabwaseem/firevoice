@@ -3,6 +3,10 @@ mod backend;
 mod cloud;
 mod datafolders;
 mod dictation;
+mod error;
+mod settings;
+mod supervise;
+mod system;
 mod updater;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -100,6 +104,8 @@ pub fn run() {
             backend::backend_setup,
             backend::backend_finish_setup,
             backend::backend_extras_status,
+            system::system_overview,
+            system::performance_set,
             updater::update_check,
             updater::update_install,
             updater::update_download,
@@ -107,6 +113,7 @@ pub fn run() {
             dictation::dictation_configure,
             dictation::dictation_toggle,
             dictation::dictation_cancel,
+            dictation::clipboard_text,
             dictation::dictation_mics,
             cloud::cloud_status,
             cloud::cloud_hello,
@@ -126,15 +133,24 @@ pub fn run() {
         .on_window_event(|window, event| {
             // with dictation on, closing the main window only hides it: the hotkey keeps working from the tray
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && dictation::stays_in_tray(window.app_handle()) {
+                // macOS: the red button hides the window, as Mac apps do (the app keeps running in the Dock and Cmd+Q
+                // quits). Destroying it left the app running with no window to show again: the pill and guide
+                // windows keep the process alive, and the Dock icon and "Open FireVoice" had nothing to bring back.
+                if window.label() == "main" && (cfg!(target_os = "macos") || dictation::stays_in_tray(window.app_handle())) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
         })
         .setup(|app| {
+            // the shell's settings file (migrated from 2.0's autostart.json on the first start), before anything reads it
+            settings::load(app.handle());
             // where the user's data lives, for "delete all FireVoice data" in the uninstaller
             datafolders::record(app.handle());
+            // what this computer is, read once in the background: the setup and the settings ask for it
+            system::warm();
+            // the voice engine starts now, while the window loads (when it is set up and current)
+            backend::start_early(app.handle());
             if let Err(e) = tray(app.handle()) {
                 log::warn!("no tray icon: {e}");
             }
@@ -153,6 +169,13 @@ pub fn run() {
 
     app.run(|handle, event| {
         // A backend the app started goes away with the app; one the user started stays up.
+        // macOS: clicking the Dock icon with no window showing brings the main window back
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
+            if !has_visible_windows {
+                show_main(handle);
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             cloud::track(handle, "app.quit", serde_json::Value::Null);
             cloud::save_queue(handle);

@@ -15,7 +15,7 @@ export function DictationTranslate() {
   const limited = on && !ready;
 
   return (
-    <div className="space-y-3 rounded-[12px] bg-surface-2 px-3.5 py-3">
+    <div className="space-y-3 rounded-lg bg-surface-2 px-3.5 py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-2.5">
           <Languages className="mt-0.5 size-4 shrink-0 text-fire" />
@@ -28,7 +28,7 @@ export function DictationTranslate() {
             </span>
           </div>
         </div>
-        <Switch checked={on} onChange={(v) => set({ translateTo: v ? target : "" })} />
+        <Switch ariaLabel="Translate what I say" checked={on} onChange={(v) => set({ translateTo: v ? target : "" })} />
       </div>
       {on && (
         <div className="flex items-center justify-between gap-4 pl-6.5">

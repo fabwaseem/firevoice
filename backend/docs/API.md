@@ -19,8 +19,12 @@ meaning in both.
 
 ## Conventions
 
-- **Base URL:** `http://127.0.0.1:8787`. The app routes live under `/api/v1`.
-- **Auth:** off by default on localhost. With `--token` or `FIREVOICE_API_KEY` set, send any one of:
+- **Base URL:** `http://127.0.0.1:8787`. The app routes live under `/api/v1`. When another program already holds
+  8787, the desktop app starts its engine on a free port instead: Settings → API shows the address in use.
+- **Auth:** the server that the desktop app starts always asks for a token. The app makes one per installation, keeps
+  it in a file only your user can read (`api-token` in the app's local data folder), and shows it in Settings → API with
+  a copy button. A server you start yourself asks for none on localhost, unless you set `--token` or
+  `FIREVOICE_API_KEY`. When a token is set, send any one of:
   - `Authorization: Bearer <token>`
   - `x-api-key: <token>`
   - `xi-api-key: <token>`
@@ -30,6 +34,9 @@ meaning in both.
     API at `http://<this PC's address>:8787` with no password.
 
   `/health` never needs a token. The server refuses a non-local `--host` unless a token is set.
+- **Host names:** a server on `127.0.0.1` or `localhost` answers only requests addressed to `127.0.0.1`, `localhost` or
+  `[::1]`, and refuses any other `Host` with 400 (`bad_request`). That stops a web page whose domain resolves to your
+  computer (DNS rebinding) from using the API through your browser.
 - **Errors:** every failure is JSON in this shape: `{"error": {"code": "...", "message": "..."}}`.
 
   | code | HTTP |
@@ -238,7 +245,8 @@ keeps the pack's record under `original`.
 - `GET /health` adds `api_version` (the HTTP contract, now 2) and `min_client_api`, so clients can check compatibility.
 - `GET /api/v1/system/paths`: the data folder, engine venvs, weights and ffmpeg, each with where it came from.
 - `PUT /api/v1/system/settings`: `{"engines_dir", "weights_dir", "ffmpeg", "watermark"}` stored in `settings.json`. An empty string
-  removes a key. Folders must exist. `restart_required` is true when engine folders changed.
+  removes a key. Folders must exist. `ffmpeg` must name the ffmpeg program itself (`ffmpeg` or `ffmpeg.exe`), because
+  FireVoice runs it for every conversion. `restart_required` is true when engine folders changed.
 
 ### Text to speech
 

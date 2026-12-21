@@ -72,6 +72,38 @@ def _ram_gb() -> Optional[float]:
         return None
 
 
+def available_ram_gb() -> Optional[float]:
+    """Memory free for new programs right now, in GB (what a loading engine can take without the computer paging)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                            ("tpf", ctypes.c_ulonglong), ("apf", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+                            ("ext", ctypes.c_ulonglong)]
+            m = MS()
+            m.length = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return round(m.avail / 1e9, 2)
+        if sys.platform == "darwin":
+            import subprocess
+            out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=3).stdout
+            page = int(re.search(r"page size of (\d+)", out).group(1))
+            pages = 0
+            for key in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+                m = re.search(rf"{key}:\s+(\d+)", out)
+                pages += int(m.group(1)) if m else 0
+            return round(pages * page / 1e9, 2)
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return round(int(line.split()[1]) * 1024 / 1e9, 2)
+    except Exception:
+        pass
+    return None
+
+
 def free_gb(path: Path) -> Optional[float]:
     """Free space, in GB, on the drive that holds `path` (which need not exist yet)."""
     try:
@@ -154,14 +186,12 @@ def detect(gpu: Optional[dict] = None) -> dict:
     import importlib.util
     has_torch = importlib.util.find_spec("torch") is not None
     accel = "cuda" if gpu.get("name") else "none"
-    if accel == "none" and has_torch:
-        try:
-            import torch
-            if torch.cuda.is_available():
-                accel = "rocm" if getattr(torch.version, "hip", None) else "cuda"
-                gpu = {**gpu, "name": torch.cuda.get_device_name(0), "vram_total_gb": round(torch.cuda.mem_get_info(0)[1] / 1e9, 2)}
-        except Exception:
-            pass
+    if accel == "none" and has_torch and not forced_cpu:
+        from .core.gpu import torch_gpu
+        tg = torch_gpu()        # never imports torch here (see torch_gpu)
+        if tg.get("name"):
+            accel = "rocm" if tg.get("hip") else "cuda"
+            gpu = {**gpu, "name": tg["name"], "vram_total_gb": tg.get("vram_total_gb")}
     name, vram = gpu.get("name"), gpu.get("vram_total_gb")
     others = [g for g in list_gpus() if g.get("vendor") != "virtual" and not (name and g["name"] and g["name"].lower() in name.lower())]
     if accel != "none":

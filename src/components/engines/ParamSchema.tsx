@@ -15,7 +15,7 @@ function fmtDefault(p: EngineParam): string {
 }
 
 function fmtRange(p: EngineParam): string | null {
-  if (p.type === "enum" && p.choices?.length) return p.choices.join(" · ");
+  if (p.type === "enum" && p.choices?.length) return p.choices.join(", ");
   if (p.type === "vector") return `${p.length ?? "n"} values${p.labels?.length ? `: ${p.labels.join(", ")}` : ""}`;
   if (p.min != null || p.max != null) return `${p.min ?? "…"} to ${p.max ?? "…"}${p.step != null ? ` by ${p.step}` : ""}`;
   return null;

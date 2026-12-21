@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { isMac } from "@/lib/platform";
 
 /** How dictation behaves. Saved on this computer and sent to the desktop shell, which does the work. */
 export interface DictationConfig {
@@ -79,7 +80,8 @@ export interface DictationEntry {
 
 export const DEFAULT_DICTATION: DictationConfig = {
   enabled: false,
-  hotkey: "Ctrl+Alt+Space",
+  // macOS uses Control-Option-Space to switch keyboard languages, so the Mac starts on Control-Shift-Space
+  hotkey: isMac ? "Ctrl+Shift+Space" : "Ctrl+Alt+Space",
   activation: "toggle",
   mode: "onstop",
   language: "auto",

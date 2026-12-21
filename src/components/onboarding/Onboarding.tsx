@@ -16,7 +16,7 @@ import { useDictation, useDictationLive, type DictationConfig } from "@/stores/d
 import { useResumeSetup } from "@/stores/firstrun";
 import { useSettings } from "@/stores/settings";
 import { useStudio } from "@/stores/studio";
-import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea } from "@/components/ui";
+import { AudioPlayer, Badge, Button, Dialog, Kbd, ProgressBar, Segmented, Select, Switch, Textarea, LogText, radioKeys } from "@/components/ui";
 import { Logo } from "@/components/shell/Logo";
 import { cn } from "@/lib/utils";
 import { FEATURES, OnboardingFrame, StepHeader, Waveform, type StepInfo } from "./OnboardingLayout";
@@ -158,7 +158,7 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
   // the quick setup already runs behind this screen: say so, quietly
   const status =
     phase === "setting-up"
-      ? `Preparing FireVoice in the background · ${Math.round(Math.min(0.95, ((setup?.step ?? 0) + 0.5) / (setup?.steps ?? 3)) * 100)}%`
+      ? `Preparing FireVoice in the background, ${Math.round(Math.min(0.95, ((setup?.step ?? 0) + 0.5) / (setup?.steps ?? 3)) * 100)}%`
       : phase === "starting"
         ? "Starting FireVoice…"
         : inTauri() && health.isSuccess && phase === "idle"
@@ -166,36 +166,32 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
           : null;
   return (
     <div className="text-center">
-      <div className="onb-rise mx-auto mb-6 w-fit rounded-[22px] onb-glow">
+      <div className="onb-rise mx-auto mb-6 w-fit">
         <Logo size={68} />
       </div>
-      <h1 className="onb-rise text-[42px] leading-[1.05] font-semibold tracking-[-0.035em] text-ink" style={{ animationDelay: "80ms" }}>
-        Natural voices,
-        <br />
-        <span className="bg-gradient-to-r from-fire-2 to-fire bg-clip-text text-transparent">made on your own computer.</span>
+      {/* one voice, one colour: the headline is the moment on this screen, set large in the display face */}
+      <h1 className="onb-rise mx-auto max-w-[24ch] text-balance text-[56px] leading-[1] font-semibold tracking-[-0.03em] text-ink" style={{ animationDelay: "80ms" }}>
+        Natural voices, made on your own computer.
       </h1>
       <p className="onb-rise mx-auto mt-4 max-w-[640px] text-[15.5px] leading-relaxed text-muted" style={{ animationDelay: "160ms" }}>
         FireVoice turns text into expressive speech, copies and designs voices, types what you say in any program, dubs, transcribes and
         makes sound, all on your graphics card. Private, fast, and yours.
       </p>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 text-left md:grid-cols-4">
+      {/* what it does, as an open list under hairlines rather than a wall of boxes */}
+      <div className="mt-12 grid grid-cols-2 gap-x-8 gap-y-7 text-left md:grid-cols-4">
         {FEATURES.map((f, i) => (
-          <div
-            key={f.title}
-            className="onb-rise group rounded-2xl border border-line bg-surface/70 p-4 backdrop-blur-sm transition-colors hover:border-fire/40"
-            style={{ animationDelay: `${240 + i * 55}ms` }}
-          >
-            <span className="mb-3 flex size-9 items-center justify-center rounded-xl bg-fire-soft text-fire transition-colors group-hover:fire-gradient group-hover:text-white">
-              <f.icon className="size-[18px]" />
-            </span>
-            <div className="text-[14px] font-semibold text-ink">{f.title}</div>
-            <p className="mt-1 text-[12.5px] leading-snug text-muted">{f.text}</p>
+          <div key={f.title} className="onb-rise border-t border-line pt-4" style={{ animationDelay: `${240 + i * 45}ms` }}>
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+              <f.icon className="size-4 shrink-0 text-fire" />
+              {f.title}
+            </div>
+            <p className="mt-1.5 text-[13px] leading-snug text-muted">{f.text}</p>
           </div>
         ))}
       </div>
 
-      <div className="onb-rise mt-8 flex flex-col items-center gap-3" style={{ animationDelay: "720ms" }}>
+      <div className="onb-rise mt-12 flex flex-col items-center gap-3" style={{ animationDelay: "640ms" }}>
         <Button size="lg" variant="primary" className="h-12 px-8 text-[15px]" trailing={<ArrowRight className="size-4" />} onClick={onStart}>
           Get started
         </Button>
@@ -263,22 +259,40 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
   }, [ready]);
 
   const showLog = async () => setLog(await backend.logs(300).catch((e) => String(e)));
-  const retry = () => (info?.ready && !updating ? useBackend.getState().start() : useBackend.getState().runSetup());
+  // a set-up engine that ended on its own (not a setup that failed): trying again only starts it
+  const crashed = !!info?.ready && !!info.last_exit && !info.setup_running;
+  const retry = () => (crashed || (info?.ready && !updating) ? useBackend.getState().start() : useBackend.getState().runSetup());
+  // this copy of FireVoice cannot set up its engine at all (it was built without it): trying again cannot help
+  const hopeless = useBackend((s) => s.errorKind) === "unsupported";
 
   if (phase === "failed") {
     return (
       <>
-        <StepHeader eyebrow="Set up" title="Something stopped the setup">
-          Nothing is lost: try again, and FireVoice picks up where it left off.
-        </StepHeader>
+        {crashed ? (
+          // the engine was set up and ran, then kept ending: FireVoice started it again a few times before stopping
+          <StepHeader eyebrow="Voice engine" title="FireVoice's voice engine keeps stopping">
+            FireVoice started it again {info?.restarts ? `${info.restarts} ${info.restarts === 1 ? "time" : "times"}` : "by itself"}, and it stopped each time. Nothing is lost: the log usually says why, and Try again starts it once more.
+          </StepHeader>
+        ) : hopeless ? (
+          // this build cannot set the engine up (it was made without it): only installing FireVoice again helps
+          <StepHeader eyebrow="Set up" title="This copy of FireVoice cannot set up its voice engine">
+            Installing FireVoice again from its download page puts the missing part back.
+          </StepHeader>
+        ) : (
+          <StepHeader eyebrow="Set up" title="Something stopped the setup">
+            Nothing is lost: try again, and FireVoice picks up where it left off.
+          </StepHeader>
+        )}
         <div className="flex items-start gap-3 rounded-2xl bg-bad/10 px-4 py-3.5 text-[13.5px] text-bad">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span className="break-words">{error || "The setup did not finish."}</span>
         </div>
         <StepActions>
-          <Button variant="primary" size="lg" leading={<RotateCw className="size-4" />} onClick={() => void retry()}>
-            Try again
-          </Button>
+          {!hopeless && (
+            <Button variant="primary" size="lg" leading={<RotateCw className="size-4" />} onClick={() => void retry()}>
+              Try again
+            </Button>
+          )}
           <Button variant="ghost" size="lg" leading={<FileText className="size-4" />} onClick={() => void showLog()}>
             Show the log
           </Button>
@@ -391,7 +405,7 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
 function LogDialog({ log, onClose }: { log: string | null; onClose: () => void }) {
   return (
     <Dialog open={log != null} onOpenChange={(v) => !v && onClose()} title="Engine log" description="Technical details that help explain what went wrong." size="xl">
-      <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed text-ink-2 select-text">{log || "(empty)"}</pre>
+      <LogText text={log} />
     </Dialog>
   );
 }
@@ -429,7 +443,7 @@ function FirstWords({ engine, onNext, onBack }: { engine: string | null; onNext:
       </StepHeader>
 
       {featured.length > 0 && (
-        <div role="radiogroup" aria-label="Voice" className="mb-4 flex flex-wrap justify-center gap-2">
+        <div role="radiogroup" onKeyDown={radioKeys} aria-label="Voice" className="mb-4 flex flex-wrap justify-center gap-2">
           {[{ voice_id: "default", name: "Default", avatar: null as number | null, tagline: "" }, ...featured].map((v) => {
             const on = voice === v.voice_id;
             const img = api.voiceAvatarUrl(v);
@@ -624,7 +638,7 @@ function DictationStep({ onNext, onBack }: { onNext: () => void; onBack: () => v
             <div className="rounded-xl bg-surface-2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted">
               <span className="flex items-center gap-2 font-medium text-ink">
                 <Loader2 className="size-3.5 animate-spin text-fire" /> Speech recognition is still downloading
-                {extras?.status === "running" && ` · ${Math.round(extras.progress * 100)}%`}
+                {extras?.status === "running" && `, ${Math.round(extras.progress * 100)}%`}
               </span>
               Your settings are saved. The hotkey works as soon as the download finishes, even after you've moved on.
             </div>
@@ -667,23 +681,23 @@ function ReadyStep({ engine, onFinish, onBack }: { engine: string | null; onFini
   const engineTitle = [report.data?.recommended, ...(report.data?.alternatives ?? [])].find((o) => o?.engine === engine)?.title ?? engine;
   const voices = report.data?.voices ?? 0;
   const rows = [
-    { label: "Voice engine", value: engineTitle ? `${engineTitle} · loaded and ready` : "Choose one on the Engines page", ok: !!engine },
+    { label: "Voice engine", value: engineTitle ? `${engineTitle}, loaded and ready` : "Choose one on the Engines page", ok: !!engine },
     { label: "Voice library", value: voices ? `${voices} voices ready to use` : "Add voices on the Voices page", ok: voices > 0 },
     {
       label: "Dictation",
       value: config.enabled ? (
         <>
-          On · <Keys hotkey={config.hotkey} />
+          On, <Keys hotkey={config.hotkey} />
         </>
       ) : (
-        "Off · turn it on any time on the Dictation page"
+        "Off, turn it on any time on the Dictation page"
       ),
       ok: config.enabled,
     },
   ];
   return (
     <>
-      <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-ok text-white shadow-[0_0_0_8px_color-mix(in_oklab,var(--ok)_18%,transparent)]">
+      <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-ok text-white">
         <Check className="size-8" strokeWidth={3} />
       </div>
       <StepHeader eyebrow="Ready" title="FireVoice is ready for you">

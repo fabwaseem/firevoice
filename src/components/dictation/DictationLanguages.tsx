@@ -47,7 +47,7 @@ export function DictationLanguages() {
       </div>
 
       {auto && (
-        <div className="rounded-[12px] bg-surface-2 px-3.5 py-3">
+        <div className="rounded-lg bg-surface-2 px-3.5 py-3">
           <div className="flex items-center justify-between gap-4">
             <span className="text-[12.5px] font-medium text-ink-2">Languages you speak</span>
             <Select

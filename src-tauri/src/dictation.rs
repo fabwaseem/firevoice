@@ -21,6 +21,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -33,8 +34,10 @@ const MIN_HOLD: Duration = Duration::from_millis(250);
 /// Nobody dictates this long without a break: a forgotten session ends by itself.
 const MAX_SESSION: Duration = Duration::from_secs(15 * 60);
 
-#[derive(Deserialize, Serialize, Clone, Debug)]
+/// What the window sends with `dictation_configure`.
+#[derive(Deserialize, Serialize, TS, Clone, Debug)]
 #[serde(default)]
+#[ts(export, rename = "DictationShellConfig")]
 pub struct Config {
     pub enabled: bool,
     /// e.g. "Ctrl+Alt+Space"
@@ -65,6 +68,7 @@ pub struct Config {
     /// the first-dictation guide: the screen dims around the pill, with a word on what to do (until one has worked)
     pub spotlight: bool,
     /// more start options for the server, passed on as they are (the writing assistant: "polish", "styles")
+    #[ts(type = "Record<string, unknown>")]
     pub extra: serde_json::Value,
     pub server: String,
     pub token: String,
@@ -74,7 +78,8 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             enabled: false,
-            hotkey: "Ctrl+Alt+Space".into(),
+            // macOS uses Control-Option-Space to switch keyboard languages
+            hotkey: if cfg!(target_os = "macos") { "Ctrl+Shift+Space" } else { "Ctrl+Alt+Space" }.into(),
             activation: "toggle".into(),
             mode: "onstop".into(),
             language: "auto".into(),
@@ -151,15 +156,30 @@ pub struct Dictation {
 /// A second tap this soon after a quick one is a double tap: hands-free dictation.
 const DOUBLE_TAP: Duration = Duration::from_millis(450);
 
-#[derive(Serialize, Clone, Debug)]
+/// Where a dictation is.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "DictationPhase")]
+pub enum Phase {
+    Idle,
+    Starting,
+    Listening,
+    Finishing,
+    Error,
+}
+
+/// The `dictation` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationStateEvent")]
 struct StateEvent {
-    /// idle | starting | listening | finishing | error
-    state: &'static str,
+    state: Phase,
     message: Option<String>,
     mode: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// The `dictation-text` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationTextEvent")]
 struct TextEvent {
     /// everything that is final so far
     text: String,
@@ -167,7 +187,9 @@ struct TextEvent {
     tentative: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+/// The `dictation-result` event.
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationResultEvent")]
 struct ResultEvent {
     text: String,
     seconds: f64,
@@ -175,7 +197,8 @@ struct ResultEvent {
     mode: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, TS, Clone, Debug)]
+#[ts(export, rename = "DictationStatus")]
 pub struct Status {
     enabled: bool,
     hotkey: String,
@@ -188,7 +211,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn emit_state(app: &AppHandle, state: &'static str, message: Option<String>) {
+fn emit_state(app: &AppHandle, state: Phase, message: Option<String>) {
     let st = app.state::<Dictation>();
     let command = lock(&st.session).as_ref().is_some_and(|s| s.command);
     let mode = if command { "command".to_string() } else { lock(&st.config).mode.clone() };
@@ -198,7 +221,8 @@ fn emit_state(app: &AppHandle, state: &'static str, message: Option<String>) {
 // ---------------------------------------------------------------------------------------------- overlay window
 
 /// Where the spotlight's centre is, in the spotlight window's own (CSS) pixels.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, TS, Clone)]
+#[ts(export, rename = "SpotlightPosition")]
 struct Spot {
     x: f64,
     y: f64,
@@ -215,6 +239,40 @@ fn show_spotlight(app: &AppHandle, m: &tauri::Monitor, cx: i32, cy: i32) {
     let _ = s.set_position(PhysicalPosition::new(pos.x, pos.y));
     let _ = app.emit_to("spotlight", "spotlight", Spot { x: (cx - pos.x) as f64 / scale, y: (cy - pos.y) as f64 / scale });
     let _ = s.show();
+}
+
+/// The guide window (a full web page, ~30-80 MB) is only needed until the first dictation, but tauri.conf.json makes it
+/// at every launch. Once the guide is done it is closed; if it is wanted again (the guide shown once more), it is made
+/// again from the same configuration. Made off the command's thread: building a window inside a synchronous command
+/// can deadlock on Windows.
+fn sync_guide_window(app: &AppHandle, wanted: bool) {
+    let have = app.get_webview_window("spotlight");
+    if !wanted {
+        if have.is_some() {
+            // after the guide's own fade-out (the first dictation ends just before the guide is marked done)
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+                let st = app.state::<Dictation>();
+                let idle = lock(&st.session).is_none() && !lock(&st.config).spotlight;
+                if let (true, Some(w)) = (idle, app.get_webview_window("spotlight")) {
+                    let _ = w.destroy();
+                }
+            });
+        }
+        return;
+    }
+    if have.is_some() {
+        return;
+    }
+    let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "spotlight").cloned() else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tauri::WebviewWindowBuilder::from_config(&app, &cfg).and_then(|b| b.build()) {
+            Ok(_) => {}
+            Err(e) => log::warn!("dictation: could not make the guide window again: {e}"),
+        }
+    });
 }
 
 /// Take the guide away once its fade-out has played (the page fades itself when listening ends).
@@ -350,13 +408,27 @@ fn input_device(name: &str) -> Result<cpal::Device, String> {
         }
         log::warn!("dictation: microphone {name:?} is not there, using the default one");
     }
-    host.default_input_device().ok_or_else(|| "No microphone was found. Plug one in, or check Windows sound settings.".to_string())
+    host.default_input_device().ok_or_else(|| {
+        if cfg!(target_os = "macos") {
+            "No microphone was found. Plug one in, or choose one in System Settings > Sound > Input.".to_string()
+        } else if cfg!(windows) {
+            "No microphone was found. Plug one in, or check Windows sound settings.".to_string()
+        } else {
+            "No microphone was found. Plug one in, or check your sound settings.".to_string()
+        }
+    })
 }
+
+/// Whether the microphone delivered any sound since it was opened. A working microphone never gives exact silence
+/// (there is always some noise); macOS gives exactly that, and no error, when FireVoice is not allowed to use it.
+static MIC_HEARD: AtomicBool = AtomicBool::new(false);
 
 /// Read the microphone until `stop`: 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
 /// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
 fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedSender<Vec<u8>>, level: Arc<AtomicU32>) -> Result<u32, String> {
+    MIC_HEARD.store(false, Ordering::Relaxed);
     let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
+    let give_up = stop.clone();
     thread::Builder::new()
         .name("firevoice-mic".into())
         .spawn(move || {
@@ -369,6 +441,9 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
                     let mut out = Vec::with_capacity(512);
                     let rms = mix.push(frames, &mut out);
                     level.store(rms.to_bits(), Ordering::Relaxed);
+                    if rms > 0.0 {
+                        MIC_HEARD.store(true, Ordering::Relaxed);
+                    }
                     if !out.is_empty() {
                         let _ = audio.send(out.iter().flat_map(|s| s.to_le_bytes()).collect());
                     }
@@ -405,7 +480,12 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
             }
         })
         .map_err(|e| e.to_string())?;
-    ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "The microphone did not answer.".to_string())?
+    ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| {
+        // a microphone that opens late (the first permission prompt, headphones switching mode) must not stay open
+        // with nobody listening: tell its thread to close it as soon as it does
+        give_up.store(true, Ordering::Relaxed);
+        "The microphone did not answer.".to_string()
+    })?
 }
 
 #[tauri::command]
@@ -476,6 +556,21 @@ fn foreground_app() -> Option<(String, String)> {
 
 // ---------------------------------------------------------------------------------------------- typing
 
+/// The V or C key for a paste or copy shortcut. On macOS a raw key code: enigo turns a letter into a key code through
+/// the keyboard-layout APIs (TIS/UCKeyTranslate), which macOS 14 and later only allow on the main thread, and this runs
+/// on a worker thread (that would stop the app). V and C sit at the same place on every layout's shortcut map.
+fn letter_key(c: char) -> Key {
+    #[cfg(target_os = "macos")]
+    {
+        match c {
+            'v' => return Key::Other(0x09),
+            'c' => return Key::Other(0x08),
+            _ => {}
+        }
+    }
+    Key::Unicode(c)
+}
+
 /// Are Ctrl, Alt, Shift or the Windows key down right now? Text typed while they are would be read as shortcuts.
 fn modifiers_down() -> bool {
     #[cfg(windows)]
@@ -483,7 +578,20 @@ fn modifiers_down() -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
         [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(*k as i32) } as u16 & 0x8000 != 0)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // CoreGraphics' view of the keyboard right now (0 = kCGEventSourceStateCombinedSessionState)
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventSourceFlagsState(state: i32) -> u64;
+        }
+        const SHIFT: u64 = 0x0002_0000;
+        const CONTROL: u64 = 0x0004_0000;
+        const OPTION: u64 = 0x0008_0000;
+        const COMMAND: u64 = 0x0010_0000;
+        unsafe { CGEventSourceFlagsState(0) & (SHIFT | CONTROL | OPTION | COMMAND) != 0 }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         false
     }
@@ -508,7 +616,7 @@ fn rescue(app: &AppHandle, text: &str, why: &str) {
         "FireVoice could not type into this program. Your text is in the dictation history."
     };
     show_overlay(app, false);
-    emit_state(app, "error", Some(msg.into()));
+    emit_state(app, Phase::Error, Some(msg.into()));
     hide_overlay_later(app, Duration::from_millis(4500));
 }
 
@@ -528,7 +636,7 @@ impl Typist {
                         {
                             emit_state(
                                 &app,
-                                "error",
+                                Phase::Error,
                                 Some("Allow FireVoice to type: System Settings > Privacy & Security > Accessibility, then turn FireVoice on.".into()),
                             );
                             let _ = std::process::Command::new("open")
@@ -602,7 +710,7 @@ fn paste_text(enigo: &mut Enigo, text: &str) -> Result<(), String> {
     // paste is Cmd+V on macOS, Ctrl+V elsewhere
     let paste_key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
     enigo.key(paste_key, Direction::Press).map_err(|e| e.to_string())?;
-    let r = enigo.key(Key::Unicode('v'), Direction::Click).map_err(|e| e.to_string());
+    let r = enigo.key(letter_key('v'), Direction::Click).map_err(|e| e.to_string());
     enigo.key(paste_key, Direction::Release).map_err(|e| e.to_string())?;
     r?;
     // give the program time to read the clipboard, then put back what was there
@@ -630,7 +738,7 @@ fn grab_selection() -> String {
         // copy is Cmd+C on macOS, Ctrl+C elsewhere
         let copy_key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
         e.key(copy_key, Direction::Press).ok()?;
-        let r = e.key(Key::Unicode('c'), Direction::Click);
+        let r = e.key(letter_key('c'), Direction::Click);
         e.key(copy_key, Direction::Release).ok()?;
         r.ok()
     });
@@ -744,7 +852,7 @@ async fn run(
 
     // a command's result replaces the selection in one go, so it is always pasted
     let typist = Typist::start(app, cfg.insert == "paste" || command);
-    emit_state(app, "listening", None);
+    emit_state(app, Phase::Listening, None);
     let mut ticker = tokio::time::interval(Duration::from_millis(33));
     let t0 = Instant::now();
     let mut stopping: Option<Instant> = None;
@@ -830,7 +938,7 @@ async fn run(
                             };
                             tx.send(Message::Text(stop_msg.into())).await.map_err(|_| engine_down.to_string())?;
                             stopping = Some(Instant::now());
-                            emit_state(app, "finishing", None);
+                            emit_state(app, Phase::Finishing, None);
                         }
                     }
                     Some(since) if since.elapsed() > Duration::from_secs(20) => {
@@ -865,7 +973,7 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
     // which program the words go to: read before the overlay appears (it never takes the focus, but be sure)
     let target = foreground_app().unwrap_or_default();
     show_overlay(app, cfg.spotlight && !command);
-    emit_state(app, "starting", None);
+    emit_state(app, Phase::Starting, None);
     let app = app.clone();
     // for usage statistics: which program (its name, not the window title), how it started, how long; never the words
     let (program, by_wake, began) = (target.0.clone(), handoff.is_some(), Instant::now());
@@ -874,6 +982,18 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
         let result = run(&app, &cfg, target, command, stop, cancel, handoff).await;
         let ms = began.elapsed().as_millis() as u64;
         let app_name = program.chars().take(80).collect::<String>();
+        // macOS: pure silence for over a second means the microphone is not allowed, not that nobody spoke. It ends as
+        // an error (shown like any other, for a few seconds), and the Microphone settings open.
+        #[cfg(target_os = "macos")]
+        let result = match result {
+            Ok(None) if ms > 1200 && !MIC_HEARD.load(Ordering::Relaxed) => {
+                let _ = std::process::Command::new("open")
+                    .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+                    .spawn();
+                Err("FireVoice cannot hear the microphone. Allow it in System Settings > Privacy & Security > Microphone, then try again.".to_string())
+            }
+            other => other,
+        };
         match &result {
             Ok(Some(r)) => crate::cloud::track(
                 &app,
@@ -889,7 +1009,9 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
                     "ms": ms,
                 }),
             ),
-            Ok(None) => crate::cloud::track(&app, "dictation.empty", serde_json::json!({ "wake": by_wake, "app": app_name, "ms": ms })),
+            Ok(None) => {
+                crate::cloud::track(&app, "dictation.empty", serde_json::json!({ "wake": by_wake, "app": app_name, "ms": ms }));
+            }
             Err(e) => crate::cloud::track(&app, "dictation.error", serde_json::json!({ "error": e.chars().take(200).collect::<String>(), "app": app_name })),
         }
         *lock(&app.state::<Dictation>().session) = None;
@@ -903,17 +1025,17 @@ fn start_with(app: &AppHandle, locked: bool, command: bool, handoff: Option<Hand
         match result {
             Ok(Some(r)) => {
                 let _ = app.emit("dictation-result", r);
-                emit_state(&app, "idle", None);
+                emit_state(&app, Phase::Idle, None);
                 // the pill turns into a green tick and fades (about a second), then the window goes
                 hide_overlay_later(&app, Duration::from_millis(1150));
             }
             Ok(None) => {
-                emit_state(&app, "idle", None);
+                emit_state(&app, Phase::Idle, None);
                 hide_overlay_later(&app, Duration::from_millis(250));
             }
             Err(e) => {
                 log::warn!("dictation ended with an error: {e}");
-                emit_state(&app, "error", Some(e));
+                emit_state(&app, Phase::Error, Some(e));
                 hide_overlay_later(&app, Duration::from_millis(3200));
             }
         }
@@ -1195,6 +1317,7 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
         (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server, &old.token)
             != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server, &config.token)
     };
+    sync_guide_window(&app, config.spotlight);
     *lock(&st.config) = config;
     if restart_wake {
         stop_wake(&app);
@@ -1211,6 +1334,13 @@ pub fn dictation_toggle(app: AppHandle) {
 #[tauri::command]
 pub fn dictation_cancel(app: AppHandle) {
     stop(&app, true);
+}
+
+/// The text on the clipboard, for the app's own right-click Paste. The web view's clipboard API asks the person for
+/// permission in a browser-style prompt (naming a localhost address); the app reading it itself does not.
+#[tauri::command(async)]
+pub fn clipboard_text() -> String {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()
 }
 
 /// Does closing the main window only hide it (the hotkey keeps working from the tray)?

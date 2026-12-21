@@ -35,8 +35,8 @@ export function ConsentDialog() {
           onPointerDownOutside={(e) => e.preventDefault()}
           className="surface-raised fixed top-1/2 left-1/2 z-[60] w-[calc(100vw-32px)] max-w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-6 shadow-lg focus:outline-none data-[state=open]:animate-[fade-up_0.3s_var(--ease-out-quart)]"
         >
-          <div className="grid size-11 place-items-center rounded-[14px] bg-fire-soft text-fire">
-            <ShieldCheck className="size-6" variant="duotone" />
+          <div className="grid size-11 place-items-center rounded-lg bg-fire-soft text-fire">
+            <ShieldCheck className="size-6" />
           </div>
           <RD.Title className="mt-4 text-[19px] font-semibold tracking-[-0.01em] text-ink">Help make FireVoice better?</RD.Title>
           <RD.Description className="mt-1.5 text-[13.5px] leading-relaxed text-muted">

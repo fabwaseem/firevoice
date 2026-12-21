@@ -1,8 +1,6 @@
 import { Monitor, Moon, Sun } from "@/components/icons";
 import { Card, CardBody, CardHeader, Label, Segmented, Select, Switch } from "@/components/ui";
-import { useSettings, type Settings, type Theme } from "@/stores/settings";
-
-const FORMATS: Settings["format"][] = ["mp3", "wav", "flac", "ogg", "opus", "m4a"];
+import { AUDIO_FORMATS as FORMATS, useSettings, type Settings, type Theme } from "@/stores/settings";
 
 export function AppearanceSection() {
   const theme = useSettings((s) => s.theme);
@@ -20,9 +18,9 @@ export function AppearanceSection() {
             value={theme}
             onChange={setTheme}
             options={[
-              { value: "system", label: "System", icon: <Monitor className="size-3.5" /> },
               { value: "light", label: "Light", icon: <Sun className="size-3.5" /> },
               { value: "dark", label: "Dark", icon: <Moon className="size-3.5" /> },
+              { value: "system", label: "Match device", icon: <Monitor className="size-3.5" /> },
             ]}
           />
         </div>

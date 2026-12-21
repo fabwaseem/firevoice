@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { modKey } from "@/lib/platform";
 import { motion } from "motion/react";
 import { AudioLines, Clock, Gauge, ListPlus, Mic2, Palette, Repeat, Square, Zap } from "@/components/icons";
 import { useCreateJob, useEngines, useHealth, useOptions, useStyles, useEngineName } from "@/lib/api/hooks";
@@ -93,6 +94,11 @@ export function SpeakView() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
+      if (e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      // a dialog, a menu or another text box (a passage being edited) has its own Enter and Esc
+      if (t?.closest?.("[role=dialog], [role=menu], [role=listbox]")) return;
+      if (t instanceof HTMLTextAreaElement && t.getAttribute("aria-label") !== "Script") return;
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         if (k.canRender) void k.go();
@@ -132,7 +138,7 @@ export function SpeakView() {
             </div>
           </Card>
 
-          <Card raised data-tour="speak-editor" className="flex min-h-[420px] flex-col p-4">
+          <Card raised data-tour="speak-editor" className="flex min-h-[420px] flex-col p-4 short:min-h-[300px] transition-shadow has-[textarea[aria-label=Script]:focus-visible]:ring-2 has-[textarea[aria-label=Script]:focus-visible]:ring-fire/35">
             <ScriptEditor supportsTags={!!engine?.tags} supportsStyles={actsStyles(engine)} disabled={busy} className="flex-1" />
           </Card>
 
@@ -143,7 +149,7 @@ export function SpeakView() {
                 Stop <span className="ml-1 text-[11px] opacity-60">Esc</span>
               </Button>
             ) : (
-              <Tooltip content="Render the whole script: every sentence checked and mastered" shortcut="Ctrl ↵">
+              <Tooltip content="Render the whole script: every sentence checked and mastered" shortcut={`${modKey} ↵`}>
                 <Button size="lg" variant="primary" onClick={go} disabled={!canRender} leading={<AudioLines className="size-[18px]" />} className="min-w-44">
                   {state.phase === "done" ? "Render again" : "Render"}
                 </Button>
@@ -233,7 +239,7 @@ function RenderStatus({ phase, startedAt, words, rtf, error, engineLoaded }: {
     const frac = estimate ? Math.min(0.95, elapsed / estimate) : null;
     const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
     return (
-      <div className="flex min-w-0 items-center gap-3 text-[13px] text-muted">
+      <div role="status" className="flex min-w-0 items-center gap-3 text-[13px] text-muted">
         {frac != null ? (
           <ProgressBar value={frac} className="max-w-48" />
         ) : (
@@ -247,6 +253,6 @@ function RenderStatus({ phase, startedAt, words, rtf, error, engineLoaded }: {
       </div>
     );
   }
-  if (phase === "error" && error) return <p className="truncate text-[13px] text-bad" title={error}>{error}</p>;
+  if (phase === "error" && error) return <p role="alert" className="line-clamp-2 text-[13px] text-bad" title={error}>{error}</p>;
   return null;
 }

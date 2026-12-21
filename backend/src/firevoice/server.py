@@ -153,7 +153,7 @@ def _check_signatures(app) -> None:
                                            f"is annotated {p.annotation!r}, which does not resolve ({e}); pass the type to _expose()") from None
 
 
-def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Optional[list[str]] = None):
+def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Optional[list[str]] = None, loopback_only: bool = False):
     from fastapi import Body, Depends, FastAPI, File, Form, Query, Request, Security, UploadFile
     from fastapi.concurrency import run_in_threadpool
     from fastapi.exceptions import RequestValidationError
@@ -188,6 +188,8 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
     app.add_middleware(CORSMiddleware, allow_origins=cors_origins or [], allow_credentials=False, allow_methods=["*"], allow_headers=["*"],
                        allow_origin_regex=None if cors_origins else r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost|https?://tauri\.localhost|app://.*)$",
                        expose_headers=["X-Duration", "X-Sample-Rate", "X-Engine", "X-RTF", "X-Warnings", "X-Warning-Count", "X-Watermarked", "X-Seed", "X-License", "X-Render-Id", "X-Quality-Before", "X-Quality-After", "X-History-Id", "Content-Disposition"])
+    if loopback_only:
+        app.add_middleware(_LoopbackOnly)   # added last, so it runs first: nothing else sees a refused request
 
     # ------------------------------------------------------------------ errors + auth
     def err(code: str, message: str, status: Optional[int] = None):
@@ -249,7 +251,7 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         tail_ms: int = Field(280, ge=0, le=5000)
         format: Literal["wav", "mp3", "flac", "ogg", "opus", "m4a", "pcm16"] = "mp3"
         sample_rate: Optional[int] = Field(None, ge=8000, le=96000, description="resample the output; null = engine native")
-        response: Literal["audio", "json"] = "audio"
+        response: Literal["audio", "json", "ref"] = Field("audio", description="audio = the file; json = details with the audio as base64; ref = details with a link (audio_url) to fetch the audio once as binary")
         dictionary: Optional[Union[list[dict[str, Any]], dict[str, str]]] = Field(
             None, description='extra pronunciation rules for this request: [{"match": "SQL", "say": "sequel"}] or {"SQL": "sequel"}')
         keep_takes: bool = Field(False, description="keep every take of every passage; the response names the kept render "
@@ -348,7 +350,7 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         seed: int = 1234
         lufs: Optional[float] = -16.0
         format: Literal["wav", "mp3", "flac", "ogg", "opus", "m4a"] = "mp3"
-        response: Literal["audio", "json", "zip"] = Field("audio", description="audio = the mix; json = mix, turns, words (stems with stems=true); zip = mix, stems, subtitles, turns")
+        response: Literal["audio", "json", "ref", "zip"] = Field("audio", description="audio = the mix; json = mix, turns, words (stems with stems=true); ref = the same details with a link (audio_url) to the mix as binary; zip = mix, stems, subtitles, turns")
         stems: bool = False
         save: bool = Field(True, description="keep the result in History (default); false skips it")
 
@@ -473,8 +475,10 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
 
     # ------------------------------------------------------------------ system
+    # async: answered on the event loop at once, never queued behind renders in the thread pool (a busy engine must not
+    # look like a stopped one to the app)
     @app.get("/health", tags=["system"])
-    def health():
+    async def health():
         from . import API_VERSION, MIN_CLIENT_API
         return {"ok": True, "version": __version__, "api_version": API_VERSION, "min_client_api": MIN_CLIENT_API, "auth": bool(token)}
 
@@ -530,6 +534,9 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
             p = Path(v)
             if k == "ffmpeg" and not p.is_file():
                 raise FireVoiceError("bad_request", f"ffmpeg not found at {v}")
+            # FireVoice runs this file for every conversion: only a program named ffmpeg is taken, never any file
+            if k == "ffmpeg" and p.stem.lower() != "ffmpeg":
+                raise FireVoiceError("bad_request", f"{p.name} is not ffmpeg: choose the ffmpeg program itself (ffmpeg{'.exe' if os.name == 'nt' else ''})")
             if k != "ffmpeg" and not p.is_dir():
                 raise FireVoiceError("bad_request", f"{k}: folder not found: {v}")
         stored = paths.save_settings(changes)
@@ -783,6 +790,33 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
     def style_delete(name: str):
         return svc.style_remove(name)
 
+    # ------------------------------------------------------------------ results fetched as binary
+    # A long render sent as base64 inside JSON is a string a third bigger than the file, which the window then parses
+    # and turns back into bytes on the thread that draws it: seconds of freeze on a slow computer for a long render.
+    # With response=ref the details come as JSON and the audio is kept here, to be fetched once as plain bytes.
+    import collections
+    import secrets
+    results: "collections.OrderedDict[str, tuple[bytes, str]]" = collections.OrderedDict()
+    results_lock = threading.Lock()
+
+    def keep_result(data: bytes, fmt: str) -> str:
+        rid = secrets.token_urlsafe(12)
+        with results_lock:
+            results[rid] = (data, A.media_type(fmt))
+            # the last few only, and at most ~400 MB of them: they are fetched right after the render (the render is
+            # also in History), so nothing worth keeping is lost and a long render is not held in memory for long
+            while len(results) > 6 or (len(results) > 1 and sum(len(d) for d, _ in results.values()) > 400_000_000):
+                results.popitem(last=False)
+        return f"/api/v1/results/{rid}"
+
+    @app.get("/api/v1/results/{rid}", dependencies=deps, tags=["tts"])
+    def result_audio(rid: str):
+        with results_lock:
+            hit = results.pop(rid, None)       # fetched once: the memory goes back at once
+        if hit is None:
+            raise FireVoiceError("not_found", "This result is no longer kept: render it again, or open it from History.")
+        return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "no-store"})
+
     # ------------------------------------------------------------------ tts
     async def render_until_disconnect(request, req):
         """Render in the thread pool, and cancel the render (dropping its queued GPU work) if the client goes away."""
@@ -804,6 +838,8 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         data = await run_in_threadpool(svc.encode, r, body.format, body.sample_rate)
         if body.response == "json":
             return {"audio_base64": base64.b64encode(data).decode(), "format": body.format, **r.info()}
+        if body.response == "ref":
+            return {"audio_url": keep_result(data, body.format), "format": body.format, **r.info()}
         return Response(data, media_type=A.media_type(body.format), headers=info_headers(r))
 
     @app.post("/api/v1/tts/stream", dependencies=deps, tags=["tts"])
@@ -1593,8 +1629,9 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         hh = {"X-History-Id": hid, "Access-Control-Expose-Headers": "X-History-Id, X-Duration, X-Sample-Rate"} if hid else {}
         if body.response == "audio":
             return Response(mix, media_type=A.media_type(body.format), headers={"X-Duration": str(dur), "X-Sample-Rate": str(d["sr"]), **hh})
-        if body.response == "json":
-            out = {"audio_base64": base64.b64encode(mix).decode(), "format": body.format, "duration": dur, "sample_rate": d["sr"],
+        if body.response in ("json", "ref"):
+            audio = {"audio_url": keep_result(mix, body.format)} if body.response == "ref" else {"audio_base64": base64.b64encode(mix).decode()}
+            out = {**audio, "format": body.format, "duration": dur, "sample_rate": d["sr"],
                    "turns": d["turns"], "words": d["words"], "cast": d["cast"], "history_id": hid}
             if body.stems:
                 out["stems"] = {n: base64.b64encode(svc.encode(a, body.format, sr=d["sr"])).decode() for n, a in d["stems"].items()}
@@ -2023,6 +2060,62 @@ class _Either:
         return self.own.wait(timeout) or self.session.is_set()
 
 
+LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _host_name(header: str) -> str:
+    """The name in a Host header, without its port: "127.0.0.1:8787" → "127.0.0.1", "[::1]:8787" → "::1"."""
+    h = header.strip().lower()
+    if h.startswith("["):
+        return h[1:h.index("]")] if "]" in h else h
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+class _LoopbackOnly:
+    """On a server that listens only on this computer, answer only requests addressed to it by a loopback name.
+
+    A web page can make its own domain resolve to 127.0.0.1 (DNS rebinding); the browser then sends that domain as
+    Host and treats the answers as same-origin. Refusing every other Host closes that door, for plain requests and
+    WebSockets alike."""
+
+    def __init__(self, app, names=LOOPBACK_NAMES):
+        self.app, self.names = app, frozenset(names)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
+            if _host_name(host) not in self.names:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                from fastapi.responses import JSONResponse
+                body = {"error": {"code": "bad_request", "message": "this FireVoice server only answers requests addressed to 127.0.0.1 or localhost"}}
+                await JSONResponse(body, status_code=400)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def _exit_with(parent_pid: int, svc) -> None:
+    """Stop when the program that started this server is gone (the desktop app crashed or was killed), so no server and
+    no engine worker is left holding a port and graphics memory."""
+    import threading
+    import time
+
+    from .core.worker import _parent_alive
+
+    def loop():
+        while _parent_alive(parent_pid):
+            time.sleep(2.0)
+        print(f"the program that started FireVoice (pid {parent_pid}) is gone: stopping", flush=True)
+        threading.Timer(15.0, lambda: os._exit(0)).start()   # an engine that will not stop must not keep this alive
+        try:
+            svc.close()
+        finally:
+            os._exit(0)
+
+    threading.Thread(target=loop, daemon=True, name="parent-watch").start()
+
+
 def _same(given: Optional[str], expected: Optional[str]) -> bool:
     """Token check in constant time."""
     import hmac
@@ -2105,6 +2198,7 @@ def main(argv=None) -> int:
     p.add_argument("--token", default=None, help="require this API token (also FIREVOICE_API_KEY)")
     p.add_argument("--no-token", action="store_true", help="allow --host on a network address without a token (only on a network you trust)")
     p.add_argument("--cors", default=None, help="comma-separated allowed origins (default: localhost and the desktop app)")
+    p.add_argument("--parent-pid", type=int, default=0, help="stop when this process is gone (the desktop app passes its own)")
     p.add_argument("--asr-model", default="auto")
     p.add_argument("--asr-device", default="auto")
     p.add_argument("--log-level", default="warning", choices=["critical", "error", "warning", "info", "debug"])
@@ -2130,7 +2224,10 @@ def main(argv=None) -> int:
         t0 = time.time()
         svc.load(e)
         print(f"  {e} ready in {time.time() - t0:.0f}s", flush=True)
-    app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None)
+    parent = a.parent_pid or int(os.environ.get("FIREVOICE_PARENT_PID") or 0)
+    if parent:
+        _exit_with(parent, svc)
+    app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None, loopback_only=local)
     engine = svc.default_engine
     print(f"FireVoice API on http://{a.host}:{a.port}  (docs: http://{a.host}:{a.port}/docs, default engine {name_of(engine) if engine else '?'})", flush=True)
     try:

@@ -72,7 +72,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
               onSelect={() => { onChange("default"); setOpen(false); }}
               tile={<Star className="size-4" />}
               seed={defaultVoice?.voice_id ?? "default"}
-              title={defaultVoice ? `${defaultVoice.name} · default` : "Default voice"}
+              title={defaultVoice ? `${defaultVoice.name}, default` : "Default voice"}
               subtitle={defaultVoice?.tagline || defaultVoice?.description || "Whatever the server marks as default"}
             />
             <button
@@ -84,13 +84,13 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
               }}
               className="mt-1 flex w-full items-center gap-3 rounded-lg border border-dashed border-line p-2 text-left transition-colors hover:border-fire/50 hover:bg-fire-soft/40"
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-fire-soft text-fire"><Wand2 className="size-4" /></span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fire-soft text-fire"><Wand2 className="size-4" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-semibold text-ink">Design a new voice…</span>
                 <span className="block truncate text-[12px] text-muted">Describe it, hear three takes, keep one in Voices</span>
               </span>
             </button>
-            <div className="mt-2 mb-1 px-2 text-[11px] font-semibold tracking-[0.08em] text-faint uppercase">Library · {list.length}</div>
+            <div className="mt-2 mb-1 px-2 text-[12.5px] font-medium text-faint">Library, {list.length} voices</div>
             {voices.isLoading && <div className="px-2 py-4 text-[13px] text-muted">Loading voices…</div>}
             {voices.isError && <div className="px-2 py-4 text-[13px] text-bad">Could not load voices.</div>}
             {list.map((v) => (
@@ -103,7 +103,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
                 image={api.voiceAvatarUrl(v)}
                 tile={v.avatar ? null : initials(v.name)}
                 title={v.name}
-                subtitle={v.tagline || [v.description, langName(v.language), v.gender, v.accent].filter(Boolean).join(" · ")}
+                subtitle={v.tagline || [v.description, langName(v.language), v.gender, v.accent].filter(Boolean).join(", ")}
                 badges={
                   <>
                     {v.favorite && <Heart className="size-3.5 fill-fire text-fire" aria-label="favorite" />}

@@ -4,63 +4,16 @@
 /** HTTP contract versions this build of the app understands (the server reports its own in /health). */
 export const SUPPORTED_API = { min: 6, max: 6 } as const;
 
-export interface BackendInfo {
-  mode: "custom" | "bundled" | "dev" | "none";
-  python: string | null;
-  ready: boolean;
-  /** torch and every voice library are installed too (always true outside the bundled runtime) */
-  full_ready: boolean;
-  bundled_version: string | null;
-  bundled_api_version: number | null;
-  installed_version: string | null;
-  running: boolean;
-  pid: number | null;
-  port: number | null;
-  log_path: string;
-  runtime_dir: string;
-  setup_running: boolean;
-  extras_running: boolean;
-  /** No NVIDIA card: the runtime is the small CPU build */
-  cpu_only?: boolean;
-}
-
-export interface SetupEvent {
-  step: number;
-  steps: number;
-  message: string;
-  status: "running" | "done" | "failed";
-  error: string | null;
-}
-
-/** One thing the background setup fetches or does. Ids: "wheel:torch", "wheel:torchaudio", "libs", "check". */
-export interface ExtrasItem {
-  id: string;
-  label: string;
-  done: number;
-  total: number;
-  state: "waiting" | "active" | "done";
-}
-
-/** The background half of the setup (torch and the voice libraries), installed while the app is already usable. */
-export interface ExtrasState {
-  status: "" | "idle" | "running" | "done" | "failed";
-  stage: "" | "download" | "install" | "check";
-  message: string;
-  error: string | null;
-  items: ExtrasItem[];
-  done_bytes: number;
-  total_bytes: number;
-  bytes_per_sec: number;
-  /** 0..1 over the whole background setup */
-  progress: number;
-}
+export type { BackendInfo } from "./bindings/BackendInfo";
+export type { SetupEvent } from "./bindings/SetupEvent";
+export type { ExtrasItem } from "./bindings/ExtrasItem";
+export type { ExtrasState } from "./bindings/ExtrasState";
+import type { BackendInfo } from "./bindings/BackendInfo";
+import type { ExtrasState } from "./bindings/ExtrasState";
+import type { SetupEvent } from "./bindings/SetupEvent";
+import { invoke as call, listen } from "./ipc";
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
 
 export const backend = {
   info: () => call<BackendInfo>("backend_info"),
@@ -68,16 +21,10 @@ export const backend = {
   stop: () => call<BackendInfo>("backend_stop"),
   logs: (lines = 300) => call<string>("backend_logs", { lines }),
   setup: () => call<void>("backend_setup"),
-  onSetup: async (cb: (e: SetupEvent) => void) => {
-    const { listen } = await import("@tauri-apps/api/event");
-    return listen<SetupEvent>("backend-setup", (e) => cb(e.payload));
-  },
+  onSetup: (cb: (e: SetupEvent) => void) => listen("backend-setup", cb),
   finishSetup: () => call<void>("backend_finish_setup"),
   extrasStatus: () => call<ExtrasState>("backend_extras_status"),
-  onExtras: async (cb: (e: ExtrasState) => void) => {
-    const { listen } = await import("@tauri-apps/api/event");
-    return listen<ExtrasState>("backend-extras", (e) => cb(e.payload));
-  },
+  onExtras: (cb: (e: ExtrasState) => void) => listen("backend-extras", cb),
 };
 
 /** 1536 -> "1.5 KB", 2.56e9 -> "2.4 GB" (binary units, as the downloads report them) */

@@ -69,12 +69,12 @@ export function AccountView() {
               </div>
             </div>
             {!u.verified && (
-              <div className="flex items-center gap-2 rounded-[12px] bg-surface-2 px-3.5 py-3 text-[13px] text-ink-2">
+              <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] text-ink-2">
                 <Mail className="size-4 shrink-0 text-muted" />
                 Confirm your email with the link we sent. You can send it again from your account on the website.
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-surface-2 px-3.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3.5 py-3">
               <span className="text-[13px] text-ink-2">Your name, password and deleting the account are on the website.</span>
               <Button size="sm" variant="outline" leading={<ExternalLink className="size-3.5" />} onClick={() => void cloud.open("account")}>
                 Manage account
@@ -86,7 +86,7 @@ export function AccountView() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardBody className="space-y-2 pt-5">
-              <div className="flex items-center gap-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <Sparkles className="size-3.5" /> Plan
               </div>
               <div className="text-[22px] font-semibold tracking-tight text-ink">{plan}</div>
@@ -95,7 +95,7 @@ export function AccountView() {
           </Card>
           <Card>
             <CardBody className="space-y-1.5 pt-5 text-[13px] text-ink-2">
-              <div className="flex items-center gap-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <ShieldCheck className="size-3.5" /> This computer
               </div>
               <p>{typeof s.installs === "number" ? `${s.installs} computer${s.installs === 1 ? "" : "s"} signed in to this account.` : "Signed in on this computer."}</p>

@@ -78,7 +78,7 @@ export function DictationWhatsNew({ open }: { open: (tab: DictationTab) => void 
       <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-fire/10 blur-3xl" aria-hidden />
       <div className="relative flex items-start justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full fire-gradient px-2 py-0.5 text-[10.5px] font-semibold tracking-wide text-white uppercase">
+          <span className="inline-flex items-center gap-1.5 rounded-full fire-gradient px-2 py-0.5 text-[12.5px] font-medium text-white">
             New
           </span>
           <h2 className="mt-2 text-[17px] font-semibold tracking-[-0.01em] text-ink">Dictation does a lot more now</h2>
@@ -94,9 +94,9 @@ export function DictationWhatsNew({ open }: { open: (tab: DictationTab) => void 
             key={title}
             type="button"
             onClick={() => open(tab)}
-            className="group flex items-start gap-3 rounded-[12px] bg-surface-2 px-3.5 py-3 text-left transition-colors hover:bg-surface-3"
+            className="group flex items-start gap-3 rounded-lg bg-surface-2 px-3.5 py-3 text-left transition-colors hover:bg-surface-3"
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-fire-soft text-fire">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-fire-soft text-fire">
               <Icon className="size-4" />
             </span>
             <span className="min-w-0">

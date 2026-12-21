@@ -19,6 +19,7 @@ import dataclasses
 import os
 import json
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -430,6 +431,7 @@ class FireVoice:
             spec = get_engine(name)
             want = workers or self.workers.get(name) or spec.default_workers
             self._make_room(spec.vram_gb * 1 + self.vram_reserve_gb, keep=name)
+            self._make_ram_room(name)
             pool = EnginePool(spec, workers=want)
             try:
                 pool.start()
@@ -459,6 +461,46 @@ class FireVoice:
             self._stop(ld)
             free = _free_vram_gb() or 0
             if free >= need_gb:
+                return
+
+    def _voice_count(self) -> int:
+        """How many voices there are, for the status that is asked every 15 s: counting reads every voice's file, so
+        the count is kept until a voice folder changes."""
+        # the folder's and each voice folder's times (a voice's file written after its folder was made changes the
+        # latter): a listing and a few stats, no files opened
+        try:
+            root = self.voices.root
+            stamp = (os.stat(root).st_mtime_ns, tuple(e.stat().st_mtime_ns for e in os.scandir(root) if e.is_dir()))
+        except OSError:
+            return len(self.voices.list())
+        hit = getattr(self, "_voices_seen", None)
+        if hit is None or hit[0] != stamp:
+            hit = (stamp, len(self.voices.list()))
+            self._voices_seen = hit
+        return hit[1]
+
+    def _make_ram_room(self, keep: str) -> None:
+        """Engines that are loaded stay loaded, so on a computer with little memory (8 GB, no graphics card) one engine
+        after another filled it until everything paged to disk. Before loading one, idle engines are closed, the
+        least recently used first, until there is room for it (about half of the memory the engine asks the computer
+        to have: what its process takes once loaded). Closing one costs only its load time on next use."""
+        from .hardware import REQUIREMENTS, available_ram_gb
+        need = float((REQUIREMENTS.get(keep) or {}).get("ram") or 4) / 2
+        free = available_ram_gb()
+        if free is None or free >= need:
+            return
+        with self._lock:
+            idle = sorted((ld for n, ld in self._loaded.items() if n != keep and ld.active == 0), key=lambda ld: ld.last_used)
+        for ld in idle:
+            with self._lock:
+                if self._loaded.get(ld.name) is not ld or ld.active:
+                    continue
+                self._loaded.pop(ld.name)
+            import logging
+            logging.getLogger("firevoice").info("closing %s to make memory room for %s (%.1f GB free)", ld.name, keep, free)
+            self._stop(ld)
+            free = available_ram_gb() or 0
+            if free >= need:
                 return
 
     def _synth(self, ld: _Loaded, validate: bool, candidates: int, accept: float):
@@ -2478,7 +2520,7 @@ class FireVoice:
         return {"version": __version__, "uptime_seconds": round(time.time() - self.started, 1), "home": str(home()), "voices_dir": str(self.voices.root),
                 "default_engine": self._resolve_engine(None), "loaded_engines": sorted(self._loaded), "engine_names": _engine_names(), "gpu": gpu,
                 "asr": {"model": self.asr_model, "loaded": self._aligner is not None},
-                "jobs": self.jobs.counts(), "voices": len(self.voices.list()), "styles": len(all_styles())}
+                "jobs": self.jobs.counts(), "voices": self._voice_count(), "styles": len(all_styles())}
 
     def setup_report(self) -> dict:
         """First-run facts for any client: the GPU, a recommended engine for it, what is ready, and what is missing."""
@@ -2580,6 +2622,8 @@ def _free_vram_gb() -> Optional[float]:
 
 
 def _free_cuda_cache() -> None:
+    if "torch" not in sys.modules:      # nothing to free, and importing torch to find that out costs seconds
+        return
     try:
         import torch
         if torch.cuda.is_available():

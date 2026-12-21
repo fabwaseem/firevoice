@@ -47,13 +47,13 @@ const RANGES = [
 
 // fixed categorical slots: a group keeps its colour whatever the range shows
 const GROUP: Record<StatGroup, { label: string; color: string }> = {
-  speech: { label: "Speech", color: "var(--series-1)" },
-  dialogue: { label: "Dialogue", color: "var(--series-2)" },
+  speech: { label: "Speech", color: "var(--series-2)" },
+  dialogue: { label: "Dialogue", color: "var(--series-7)" },
   sound: { label: "Sound & music", color: "var(--series-3)" },
   changer: { label: "Voice changer", color: "var(--series-4)" },
   dub: { label: "Dubbing", color: "var(--series-5)" },
-  transcript: { label: "Transcripts", color: "var(--series-6)" },
-  tools: { label: "Audio tools", color: "var(--series-7)" },
+  transcript: { label: "Transcripts", color: "var(--series-1)" },
+  tools: { label: "Audio tools", color: "var(--series-8)" },
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -79,10 +79,12 @@ const day = (iso: string, opts: Intl.DateTimeFormatOptions = { month: "short", d
 function Summary() {
   const s = useSystem().data;
   if (!s) return <Skeleton className="mt-1 h-4 w-96 max-w-full" />;
-  const loaded = s.loaded_engines ?? [];
-  const parts = [`${loaded.length} ${loaded.length === 1 ? "engine" : "engines"} loaded`, `${s.voices} ${s.voices === 1 ? "voice" : "voices"}`];
-  if (s.gpu?.name) parts.push(`${s.gpu.name}, ${fmtGB(s.gpu.vram_free_gb)} of ${fmtGB(s.gpu.vram_total_gb)} free`);
-  return <>{parts.join(" · ")}</>;
+  const loaded = (s.loaded_engines ?? []).length;
+  // plain sentences: what is ready, and how much room the graphics card has
+  const voices = `${s.voices} ${s.voices === 1 ? "voice" : "voices"}`;
+  const engines = loaded ? `${loaded} ${loaded === 1 ? "engine" : "engines"} loaded` : "no engine loaded yet";
+  const gpu = s.gpu?.name ? ` ${s.gpu.name} has ${fmtGB(s.gpu.vram_free_gb)} of ${fmtGB(s.gpu.vram_total_gb)} free.` : "";
+  return <>{`${voices}, ${engines}.${gpu}`}</>;
 }
 
 /** Home: what you have done with FireVoice, dictation first, and how the machine is doing. */
@@ -150,8 +152,8 @@ function StatsBody({ s }: { s: Stats }) {
         </div>
       </div>
 
-      {/* headline numbers */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      {/* headline numbers: one readout, the way a console shows its meters side by side */}
+      <Card className="grid overflow-hidden sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 [&>*]:border-line max-sm:[&>*+*]:border-t sm:max-lg:[&>*:nth-child(n+3)]:border-t sm:max-lg:[&>*:nth-child(even)]:border-l lg:max-2xl:[&>*:nth-child(n+4)]:border-t lg:max-2xl:[&>*:not(:nth-child(3n+1))]:border-l 2xl:[&>*+*]:border-l">
         <Tile icon={AudioLines} label="Audio made" value={dur(t.audio_made_s)} sub={`${num(t.done)} things made ${rangeLabel}`} accent />
         <Tile icon={Mic} label="Speech renders" value={num(t.speech_renders)} sub={`${dur(t.speech_s)} of speech`} />
         <Tile icon={Type} label="Words spoken" value={num(t.words_spoken)} sub={`${num(t.chars)} characters`} />
@@ -166,9 +168,9 @@ function StatsBody({ s }: { s: Stats }) {
           icon={CheckCircle2}
           label="Success rate"
           value={t.done + t.failed ? `${Math.round(t.success_rate * 100)}%` : "–"}
-          sub={t.failed ? `${num(t.failed)} failed · ${num(t.cancelled)} cancelled` : t.cancelled ? `${num(t.cancelled)} cancelled` : "nothing failed"}
+          sub={t.failed ? `${num(t.failed)} failed, ${num(t.cancelled)} cancelled` : t.cancelled ? `${num(t.cancelled)} cancelled` : "nothing failed"}
         />
-      </div>
+      </Card>
 
       <ActivityChart s={s} />
 
@@ -208,11 +210,11 @@ function StatsBody({ s }: { s: Stats }) {
               [Flame, "Current streak", `${num(s.records.streak)} day${s.records.streak === 1 ? "" : "s"}`],
               [Trophy, "Longest streak", `${num(s.records.longest_streak)} day${s.records.longest_streak === 1 ? "" : "s"}`],
               [CalendarDays, "Days active", num(s.records.active_days)],
-              [Activity, "Busiest day", s.records.busiest_day ? `${day(s.records.busiest_day.date, { month: "short", day: "numeric", year: "numeric" })} · ${num(s.records.busiest_day.count)} things` : "–"],
+              [Activity, "Busiest day", s.records.busiest_day ? `${day(s.records.busiest_day.date, { month: "short", day: "numeric", year: "numeric" })}, ${num(s.records.busiest_day.count)} things` : "–"],
               [Timer, "Longest render", s.records.longest_speech_s ? dur(s.records.longest_speech_s) : "–"],
               [Gauge, "Fastest render", s.records.fastest_speed ? `${s.records.fastest_speed}× real time` : "–"],
               [AudioLines, "Audio made, ever", dur(s.records.all_time_audio_s)],
-              [Keyboard, "Words dictated, ever", s.dictation ? `${num(s.dictation.all_time.words)} · ${dur(s.dictation.all_time.saved_s)} saved` : "–"],
+              [Keyboard, "Words dictated, ever", s.dictation ? `${num(s.dictation.all_time.words)}, ${dur(s.dictation.all_time.saved_s)} saved` : "–"],
               [Flame, "Dictation streak", s.dictation ? `${num(s.dictation.streak)} day${s.dictation.streak === 1 ? "" : "s"}` : "–"],
               [Clock, "Using FireVoice since", s.records.first_use ? new Date(s.records.first_use * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "–"],
             ]}
@@ -221,10 +223,10 @@ function StatsBody({ s }: { s: Stats }) {
         <Panel icon={Library} title="Library" note="right now">
           <Facts
             rows={[
-              [Mic, "Voices", `${num(s.library.voices)} · ${num(s.library.cloned)} cloned · ${num(s.library.designed)} designed`],
+              [Mic, "Voices", `${num(s.library.voices)}, ${num(s.library.cloned)} cloned, ${num(s.library.designed)} designed`],
               [Languages, "Voice languages", num(s.library.voice_languages)],
-              [Palette, "Styles", `${num(s.library.styles)}${s.library.custom_styles ? ` · ${num(s.library.custom_styles)} yours` : ""}`],
-              [BookOpen, "Projects", `${num(s.library.projects)} · ${num(s.library.chapters)} chapters · ${num(s.library.project_words)} words`],
+              [Palette, "Styles", `${num(s.library.styles)}${s.library.custom_styles ? `, ${num(s.library.custom_styles)} yours` : ""}`],
+              [BookOpen, "Projects", `${num(s.library.projects)}, ${num(s.library.chapters)} chapters, ${num(s.library.project_words)} words`],
               [Type, "Dictionary words", num(s.library.dictionary_rules)],
               [MessageSquareQuote, "Snippets", num(s.library.snippets ?? 0)],
               [Sparkles, "Saved in History", num(s.library.history_items + s.library.kept_renders)],
@@ -301,20 +303,16 @@ function HomeSkeleton() {
           </div>,
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i}>
-            {card(
-              "min-h-[120px]",
-              <div className="space-y-3">
-                <Skeleton className="h-6 w-28" />
-                <Skeleton className="h-7 w-24" />
-                <Skeleton className="h-3 w-36" />
-              </div>,
-            )}
+      {card(
+        "grid min-h-[118px] gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6",
+        Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="space-y-3">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-3 w-36" />
           </div>
-        ))}
-      </div>
+        )),
+      )}
       {card("min-h-[314px]", <Skeleton className="h-full min-h-[260px] w-full" />)}
       {[0, 1, 2].map((row) => (
         <div key={row} className="grid gap-4 lg:grid-cols-3">
@@ -344,14 +342,13 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
 
   if (!d || d.all_time.count === 0) {
     return (
-      <Card raised className="relative h-full overflow-hidden p-6">
-        <div className="pointer-events-none absolute -top-28 -right-24 size-72 rounded-full bg-fire/12 blur-3xl" aria-hidden />
+      <Card raised className="relative h-full overflow-hidden p-7">
         <div className="relative flex h-full flex-col justify-between gap-6">
           <div>
-            <span className="grid size-11 place-items-center rounded-[12px] fire-gradient text-white shadow-[0_8px_20px_-8px_rgba(255,90,45,0.8)]">
+            <span className="grid size-10 place-items-center rounded-md fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
               <Keyboard className="size-5" />
             </span>
-            <h2 className="mt-4 text-[20px] font-semibold tracking-[-0.01em] text-ink">Type with your voice, in any app</h2>
+            <h2 className="font-display mt-5 text-[28px] leading-[1.1] font-semibold text-ink">Type with your voice, in any app</h2>
             <p className="mt-1.5 max-w-[52ch] text-[13.5px] leading-relaxed text-muted">
               {enabled ? (
                 <>Press {keys} in a chat, an email or a document and speak. What you dictate is counted here: words, time saved and where they went.</>
@@ -381,17 +378,16 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
     {
       label: "Streak",
       value: `${num(d.streak)} day${d.streak === 1 ? "" : "s"}`,
-      sub: [d.translations ? `${num(d.translations)} translated` : "", d.commands ? `${num(d.commands)} edits by voice` : ""].filter(Boolean).join(" · ") || "days in a row with a dictation",
+      sub: [d.translations ? `${num(d.translations)} translated` : "", d.commands ? `${num(d.commands)} edits by voice` : ""].filter(Boolean).join(", ") || "days in a row with a dictation",
     },
   ];
 
   return (
     <Card raised className="relative h-full overflow-hidden p-5">
-      <div className="pointer-events-none absolute -top-28 -right-24 size-72 rounded-full bg-fire/10 blur-3xl" aria-hidden />
       <div className="relative">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-            <span className="grid size-8 place-items-center rounded-[9px] fire-gradient text-white">
+            <span className="grid size-8 place-items-center rounded-md fire-gradient text-white">
               <Keyboard className="size-4" />
             </span>
             Dictation
@@ -403,8 +399,8 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
         <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
           {big.map((b, i) => (
             <div key={b.label} className={cn("min-w-0", i > 0 && "sm:border-l sm:border-line sm:pl-4")}>
-              <span className="block text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{b.label}</span>
-              <span className={cn("mt-1 block text-[26px] leading-none font-semibold tracking-[-0.02em] tabular", i === 0 ? "text-fire" : "text-ink")}>{b.value}</span>
+              <span className="block text-[12.5px] font-medium text-muted">{b.label}</span>
+              <span className={cn("font-display mt-1.5 block text-[30px] leading-none font-semibold tabular", i === 0 ? "text-fire" : "text-ink")}>{b.value}</span>
               <span className="mt-1 block text-[11.5px] leading-snug text-muted">{b.sub}</span>
             </div>
           ))}
@@ -413,7 +409,7 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
           <div>
             <div className="mb-1.5 flex h-4 items-baseline justify-between text-[11.5px] text-muted">
               <span>Words per day</span>
-              {h && <span className="text-ink tabular">{day(h)} · {num(series[hover!])} words</span>}
+              {h && <span className="text-ink tabular">{day(h)}: {num(series[hover!])} words</span>}
             </div>
             <div className="flex h-20 items-end gap-[2px] border-b border-line" onMouseLeave={() => setHover(null)}>
               {series.map((v, i) => (
@@ -450,25 +446,23 @@ function DictationHero({ d, daily, rangeLabel }: { d: DictationStats | null; dai
 // ---------------------------------------------------------------------------------------------- pieces
 function Tile({ icon: I, label, value, sub, accent }: { icon: Icon; label: string; value: string; sub: string; accent?: boolean }) {
   return (
-    <Card className="flex min-h-[120px] flex-col gap-2 p-4">
-      <span className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-        <span className={cn("flex size-7 items-center justify-center rounded-lg", accent ? "bg-fire-soft text-fire" : "bg-surface-3 text-ink-2")}>
-          <I className="size-[15px]" />
-        </span>
+    <div className="flex min-h-[118px] flex-col p-5">
+      <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-muted">
+        <I className={cn("size-[15px]", accent ? "text-fire" : "text-faint")} />
         {label}
       </span>
-      <span className="text-[26px] leading-none font-semibold tracking-[-0.02em] text-ink tabular">{value}</span>
-      <span className="text-[12px] leading-snug text-muted">{sub}</span>
-    </Card>
+      <span className="font-display mt-3 text-[30px] leading-none font-semibold text-ink tabular">{value}</span>
+      <span className="mt-2 text-[12px] leading-snug text-muted">{sub}</span>
+    </div>
   );
 }
 
 function Panel({ icon: I, title, note, children }: { icon: Icon; title: string; note?: string; children: ReactNode }) {
   return (
-    <Card className="flex min-h-[430px] flex-col p-4">
+    <Card className="flex min-h-[220px] flex-col p-5">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-          <I className="size-4 shrink-0 text-fire" />
+          <I className="size-4 shrink-0 text-faint" />
           {title}
         </h3>
         {note && <span className="text-[12px] text-faint tabular">{note}</span>}
@@ -484,14 +478,22 @@ function BarList({ rows, value, right, empty }: { rows: StatRow[]; value: (r: St
   if (!rows.length) return <p className="py-6 text-center text-[13px] text-muted">{empty}</p>;
   return (
     <ul className="space-y-2.5">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <li key={r.key} title={`${r.name ?? r.key}: ${right(r)}`}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-[12.5px]">
             <span className="truncate font-medium text-ink">{r.name ?? r.key}</span>
-            <span className="shrink-0 text-muted tabular">{right(r)}</span>
+            {/* the figures side by side, the first one strongest, instead of a dotted string */}
+            <span className="flex shrink-0 gap-3 tabular">
+              {right(r).split(" · ").map((part, i) => (
+                <span key={i} className={i === 0 ? "text-ink-2" : "text-faint"}>
+                  {part}
+                </span>
+              ))}
+            </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full rounded-full bg-fire transition-[width] duration-500" style={{ width: `${Math.max(2, (value(r) / max) * 100)}%` }} />
+          {/* the leader is lit; the rest stay quiet so the page is not a wall of orange */}
+          <div className="h-1 overflow-hidden rounded-full bg-surface-3">
+            <div className={cn("h-full rounded-full transition-[width] duration-500", i === 0 ? "bg-fire" : "bg-muted/55")} style={{ width: `${Math.max(2, (value(r) / max) * 100)}%` }} />
           </div>
         </li>
       ))}
@@ -531,7 +533,7 @@ function ActivityChart({ s }: { s: Stats }) {
     <Card className="min-h-[314px] p-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-          <Activity className="size-4 shrink-0 text-fire" />
+          <Activity className="size-4 shrink-0 text-faint" />
           Audio made per day
         </h3>
         {groups.length > 0 && (
@@ -549,7 +551,11 @@ function ActivityChart({ s }: { s: Stats }) {
         <p className="py-16 text-center text-[13px] text-muted">Nothing made in this range yet. Your work shows up here day by day.</p>
       ) : (
         <div className="relative">
-          <div className="relative ml-12 h-56" onMouseLeave={() => setHover(null)}>
+          {/* the bars are drawn for the eye; a screen reader hears the gist */}
+          <p className="sr-only">
+            {`${dur(totals.reduce((a, b) => a + b, 0))} of audio over ${s.daily.length} days. Busiest day: ${day(s.daily[totals.indexOf(max)].date)}, ${dur(max)}.`}
+          </p>
+          <div className="relative ml-12 h-56" onMouseLeave={() => setHover(null)} aria-hidden>
             {/* recessive grid with labels */}
             {ticks.map((v) => (
               <div key={v} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-line" style={{ bottom: `${(v / top) * 100}%` }}>
@@ -562,7 +568,6 @@ function ActivityChart({ s }: { s: Stats }) {
                   key={d.date}
                   className="group relative flex h-full flex-1 cursor-default flex-col justify-end"
                   onMouseEnter={() => setHover(i)}
-                  aria-label={`${day(d.date)}: ${dur(totals[i])}`}
                 >
                   <div className={cn("flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px] transition-opacity", hover !== null && hover !== i && "opacity-45")} style={{ height: `${(totals[i] / top) * 100}%` }}>
                     {groups.map((g) =>
@@ -646,7 +651,7 @@ function Heatmap({ grid }: { grid: number[][] }) {
         ))}
       </div>
       <p className="mt-2 h-4 text-[12px] text-muted">
-        {hover ? `${DAYS[hover[0]]}s around ${hover[1]}:00 · ${hv} thing${hv === 1 ? "" : "s"}` : "Hover a square for the count"}
+        {hover ? `${DAYS[hover[0]]}s around ${hover[1]}:00, ${hv} thing${hv === 1 ? "" : "s"}` : "Hover a square for the count"}
       </p>
     </div>
   );

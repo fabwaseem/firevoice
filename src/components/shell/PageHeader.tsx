@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Page-level title row: large heading, one-line subtitle, actions on the right. */
+/** The top of a page: what it is for, in one quiet line, with its actions on the right. No visible title: the
+ * sidebar already shows where you are, and a headline made the app read as a web dashboard. The title stays for
+ * screen readers (the page's h1). */
 export function PageHeader({ title, subtitle, actions, className }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string }) {
+  if (!subtitle && !actions) return <h1 className="sr-only">{title}</h1>;
   return (
-    <header className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
-      <div className="min-w-0">
-        <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">{title}</h1>
-        {subtitle && <div className="mt-0.5 text-[13.5px] text-muted">{subtitle}</div>}
-      </div>
+    <header className={cn("mb-4 flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2", className)}>
+      <h1 className="sr-only">{title}</h1>
+      {subtitle ? <div className="min-w-0 max-w-[72ch] text-[13px] leading-snug text-muted">{subtitle}</div> : <span />}
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>
   );

@@ -6,7 +6,7 @@ import { errMessage, useVoices } from "@/lib/api/hooks";
 import { fmtDuration, relTime, truncate } from "@/lib/utils";
 import { usePlayer } from "@/stores/player";
 import { Badge, Button, Card, CardBody, CardHeader, Equalizer, ProgressBar } from "@/components/ui";
-import { downloadJobAudio, errorText, hasAudio, jobAudioSrc, jobTitle, kindLabel, payloadSummary, resultCount, resultNumber, statusLabel, statusTone } from "./jobUtils";
+import { downloadJobAudio, plainError, hasAudio, jobAudioSrc, jobTitle, kindLabel, payloadSummary, resultCount, resultNumber, statusLabel, statusTone } from "./jobUtils";
 import { engineName } from "@/lib/engineNames";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 import type { TimedWord } from "@/lib/words";
@@ -45,7 +45,7 @@ function KV({ rows }: { rows: [string, React.ReactNode][] }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <h3 className="mb-2 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</h3>
+      <h3 className="mb-2 text-[12.5px] font-medium text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -57,7 +57,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
   const voices = useVoices();
   const voiceName = (id?: string) => (id ? (voices.data ?? []).find((v) => v.voice_id === id)?.name || id : undefined);
   const title = jobTitle(job);
-  const err = errorText(job);
+  const err = plainError(job);
   const p = payloadSummary(job);
   const duration = resultNumber(job, "duration");
   const rtf = resultNumber(job, "rtf");
@@ -74,7 +74,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
   const play = () => {
     const player = usePlayer.getState();
     if (isCurrent) player.toggle();
-    else player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)} · ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
+    else player.load({ id: job.id, title, subtitle: `${kindLabel(job.kind)}, ${relTime(job.created)}`, src: jobAudioSrc(job), href: `/jobs/${job.id}`, duration });
   };
   const download = async () => {
     try {
@@ -102,9 +102,9 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
               {job.status === "running" && <Equalizer className="h-2.5" />}
               {statusLabel(job.status)}
             </Badge>
-            <span>{kindLabel(job.kind)}</span>
-            <span aria-hidden>·</span>
-            <span>{relTime(job.created)}</span>
+            <span>
+              {kindLabel(job.kind)}, {relTime(job.created)}
+            </span>
           </span>
         }
         action={
@@ -118,14 +118,20 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
           <div>
             <ProgressBar value={job.progress ?? 0} />
             <p className="mt-1.5 text-[12.5px] text-muted">
-              {job.step != null && job.steps != null && <span className="tabular">Step {job.step} of {job.steps} · </span>}
+              {job.step != null && job.steps != null && <span className="tabular">Step {job.step} of {job.steps}: </span>}
               {job.message ?? "Working…"}
             </p>
           </div>
         )}
         {err && (
           <div role="alert" className="rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">
-            {err}
+            {err.text}
+            {err.detail && (
+              <details className="mt-1.5 text-[12px] text-bad/80">
+                <summary className="cursor-pointer select-none">Technical details</summary>
+                <p className="mt-1 break-words font-mono text-[11.5px]">{err.detail}</p>
+              </details>
+            )}
           </div>
         )}
 

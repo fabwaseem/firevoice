@@ -137,7 +137,14 @@ export function useHealth() {
   return useQuery({
     queryKey: [...qk.health, server],
     queryFn: api.health,
-    refetchInterval: (q) => (q.state.status === "error" ? 3000 : 15000),
+    // while the engine starts, ask twice a second so the app opens the moment it is up (local and cheap: a refused
+    // connection answers at once); after half a minute of no answer, every 3 s. Counted from the last good answer, so
+    // a later restart is picked up as fast as the first start (a session-long error count never went back down).
+    refetchInterval: (q) => {
+      if (q.state.status !== "error") return 15000;
+      const fresh = q.state.dataUpdatedAt ? Date.now() - q.state.dataUpdatedAt < 45_000 : q.state.errorUpdateCount < 60;
+      return fresh ? 500 : 3000;
+    },
     retry: false,
     staleTime: 5000,
   });

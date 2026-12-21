@@ -1,42 +1,48 @@
 @import "tailwindcss";
-@import "@fontsource-variable/urbanist";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* short windows: a 1366x768 laptop leaves about 720px, so the shell tightens up below 860 */
+@custom-variant short (@media (max-height: 860px));
 
 /* ------------------------------------------------------------------ tokens */
+/* Studio console: warm graphite surfaces and one ember signal colour (the FireVoice flame), used like a recording
+   light: for what is live, chosen or about to happen, never as decoration. */
 :root {
   color-scheme: light;
-  --bg: #f3f4f7;
-  --bg-elev: #f9fafb;
+  --bg: #f7f6f3;
+  --bg-elev: #eae8e4;
   --surface: #ffffff;
-  --surface-2: #f6f7f9;
-  --surface-3: #eceef3;
-  --ink: #111318;
-  --ink-2: #3a3f4b;
-  --muted: #676d7b;
-  --faint: #979dab;
-  --line: rgba(17, 19, 24, 0.075);
-  --line-strong: rgba(17, 19, 24, 0.13);
-  --fire: #ff5a2d;
-  --fire-2: #ff8a4c;
-  --fire-soft: rgba(255, 90, 45, 0.1);
-  --ok: #17935f;
-  --ok-soft: rgba(23, 147, 95, 0.11);
-  --warn: #c98a06;
-  --warn-soft: rgba(215, 151, 11, 0.13);
-  --bad: #dc4444;
-  --bad-soft: rgba(220, 68, 68, 0.11);
-  --info: #3473d6;
-  --info-soft: rgba(52, 115, 214, 0.11);
-  /* a top edge that catches light on raised surfaces, and a faint sheen over them (dark mode only) */
+  --surface-2: #f2f0ec;
+  --surface-3: #e8e5e0;
+  --ink: #1c1b1e;
+  --ink-2: #3c3a40;
+  --muted: #6b6870;
+  --faint: #9a979e;
+  --line: rgba(40, 32, 24, 0.09);
+  --line-strong: rgba(40, 32, 24, 0.16);
+  --fire: #ec4f1f;
+  --fire-2: #f47a43;
+  --fire-soft: rgba(236, 79, 31, 0.1);
+  --fire-ink: #c23d12;
+  --ok: #18885a;
+  --ok-soft: rgba(24, 136, 90, 0.11);
+  --warn: #b37a05;
+  --warn-soft: rgba(196, 136, 10, 0.13);
+  --bad: #cf3b3b;
+  --bad-soft: rgba(207, 59, 59, 0.1);
+  --info: #2f6bc8;
+  --info-soft: rgba(47, 107, 200, 0.1);
   --edge: inset 0 0 0 0 transparent;
   --sheen: linear-gradient(transparent, transparent);
-  --shadow-sm: 0 1px 2px rgba(17, 19, 24, 0.04), 0 1px 1px rgba(17, 19, 24, 0.02);
-  --shadow-md: 0 10px 28px -14px rgba(17, 19, 24, 0.2), 0 2px 6px rgba(17, 19, 24, 0.04);
-  --shadow-lg: 0 28px 64px -28px rgba(17, 19, 24, 0.3), 0 8px 20px -10px rgba(17, 19, 24, 0.1);
-  --blob-a: rgba(255, 138, 76, 0.18);
-  --blob-b: rgba(96, 196, 170, 0.12);
-  --blob-c: rgba(144, 132, 255, 0.12);
+  --shadow-sm: 0 1px 1px rgba(40, 32, 24, 0.04);
+  --shadow-md: 0 12px 30px -16px rgba(40, 32, 24, 0.22), 0 2px 4px rgba(40, 32, 24, 0.04);
+  --shadow-lg: 0 30px 60px -28px rgba(40, 32, 24, 0.32), 0 8px 18px -10px rgba(40, 32, 24, 0.1);
+  /* one warm glow at the top of the page, nothing else in the background */
+  --blob-a: rgba(236, 79, 31, 0.07);
+  --blob-b: transparent;
+  --blob-c: transparent;
   /* charts: categorical slots in fixed order (validated palette), and a one-hue sequential ramp */
   --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
   --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948;
@@ -45,46 +51,47 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* layered neutrals with a faint cool tint, each step clearly above the last: page < sidebar < card < control <
-     raised control. Cards stand off the page by their tone and a hairline, as shadows barely show on black. */
-  --bg: #0b0c10;
-  --bg-elev: #0f1015;
-  --surface: #16181f;
-  --surface-2: #1c1f27;
-  --surface-3: #252933;
-  --ink: #f4f5f8;
-  --ink-2: #d2d6df;
-  --muted: #9da3b1;
-  --faint: #6f7584;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --fire: #ff6b3d;
-  --fire-2: #ff9c5e;
-  --fire-soft: rgba(255, 107, 61, 0.14);
-  --ok: #3dd08f;
-  --ok-soft: rgba(61, 208, 143, 0.13);
-  --warn: #f0b93f;
-  --warn-soft: rgba(240, 185, 63, 0.14);
-  --bad: #ff6f6f;
-  --bad-soft: rgba(255, 111, 111, 0.14);
-  --info: #74aaff;
-  --info-soft: rgba(116, 170, 255, 0.14);
-  /* light catches the top edge of a surface, and a faint sheen fades down it: the depth light mode gets from shadows */
-  --edge: inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
-  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0) 120px);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 14px 34px -14px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 30px 70px -26px rgba(0, 0, 0, 0.85), 0 8px 22px -10px rgba(0, 0, 0, 0.55);
-  --blob-a: rgba(255, 107, 61, 0.11);
-  --blob-b: rgba(61, 208, 143, 0.05);
-  --blob-c: rgba(120, 110, 255, 0.09);
+  /* graphite with a warm cast, each layer a clear step up: page < sidebar well < panel < control < raised control */
+  --bg: #19181b;
+  --bg-elev: #141316;
+  --surface: #211f23;
+  --surface-2: #28262a;
+  --surface-3: #312f34;
+  --ink: #f3f0eb;
+  --ink-2: #d8d3cb;
+  --muted: #a29c94;
+  --faint: #716c66;
+  --line: rgba(255, 240, 225, 0.075);
+  --line-strong: rgba(255, 240, 225, 0.14);
+  --fire: #ff6a3a;
+  --fire-2: #ff9459;
+  --fire-soft: rgba(255, 106, 58, 0.13);
+  --fire-ink: #ff8a5c;
+  --ok: #4fcf94;
+  --ok-soft: rgba(79, 207, 148, 0.12);
+  --warn: #efbb4a;
+  --warn-soft: rgba(239, 187, 74, 0.13);
+  --bad: #ff7468;
+  --bad-soft: rgba(255, 116, 104, 0.13);
+  --info: #7eb0ff;
+  --info-soft: rgba(126, 176, 255, 0.13);
+  /* light catches the top edge of a raised surface: the depth that shadows give in light mode */
+  --edge: inset 0 1px 0 0 rgba(255, 244, 230, 0.05);
+  --sheen: linear-gradient(transparent, transparent);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 16px 36px -16px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 30px 70px -26px rgba(0, 0, 0, 0.8), 0 8px 22px -10px rgba(0, 0, 0, 0.5);
+  --blob-a: rgba(255, 106, 58, 0.075);
+  --blob-b: transparent;
+  --blob-c: transparent;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
   --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
   --seq-1: #1a2c45; --seq-2: #184f95; --seq-3: #1c5cab; --seq-4: #2a78d6; --seq-5: #5598e7; --seq-6: #9ec5f4;
 }
 
 @theme inline {
-  --font-sans: "Urbanist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
 
   --color-bg: var(--bg);
@@ -101,6 +108,7 @@
   --color-fire: var(--fire);
   --color-fire-2: var(--fire-2);
   --color-fire-soft: var(--fire-soft);
+  --color-fire-ink: var(--fire-ink);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -114,11 +122,11 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-2xl: 28px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 13px;
+  --radius-xl: 16px;
+  --radius-2xl: 22px;
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
@@ -137,18 +145,22 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    font-feature-settings: "liga", "calt";
+    font-feature-settings: "liga", "calt", "ss01";
     overflow: hidden;
     user-select: none;
   }
   input, textarea, [contenteditable] { user-select: text; }
   ::selection { background: var(--fire-soft); }
   button { font: inherit; color: inherit; }
+  /* page titles and headline numbers are set in the display face; everything you read and operate stays in the UI face */
+  h1, .font-display { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.02em; }
   :focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; border-radius: 6px; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; border: 3px solid transparent; }
-  ::-webkit-scrollbar-track { background: transparent; }
+  /* drawn scrollbars on Windows and Linux; macOS keeps its own overlay ones (styling them in WebKit turns them into
+     always-visible bars that take room) */
+  :root:not([data-os="mac"]) ::-webkit-scrollbar { width: 10px; height: 10px; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; border: 3px solid transparent; }
+  :root:not([data-os="mac"]) ::-webkit-scrollbar-track { background: transparent; }
   /* Every scrolling area keeps the scrollbar's room whether it shows or not: a page that grows tall enough to scroll
      (content arriving, a list loading more) never shifts sideways when its scrollbar appears or goes. */
   .main-scroll, .sidebar-scroll, .overflow-y-auto, .overflow-auto { scrollbar-gutter: stable; }
@@ -171,6 +183,29 @@
 }
 
 /* -------------------------------------------------------------- utilities */
+/* Settings on a wide window: each section loses its box and becomes a row, its name and note on the left and its
+   controls on the right, divided by a hairline (the boxes come back on a narrow window) */
+@media (min-width: 1100px) {
+  .settings-list { gap: 0; }
+  .settings-list > * {
+    display: grid;
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+    column-gap: 48px;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 30px 0;
+  }
+  .settings-list > :first-child { border-top: 0; padding-top: 4px; }
+  .settings-list > * > :first-child { grid-column: 1; grid-row: 1 / span 20; align-self: start; padding: 0; flex-direction: column; }
+  .settings-list > * > :first-child h2 { font-size: 16px; }
+  .settings-list > * > :not(:first-child) { grid-column: 2; padding: 0; }
+}
+
+/* the page panel beside the sidebar well */
+.stage { box-shadow: 0 0 0 1px var(--line), var(--edge), 0 1px 3px rgba(0, 0, 0, 0.06); }
 @utility surface {
   background: var(--sheen), var(--surface);
   border: 1px solid var(--line);
@@ -208,13 +243,18 @@
     border-bottom-color: var(--line);
   }
 }
-/* the page you are on: its sidebar icon keeps the deeper duotone fill (the motion still waits for the pointer) */
-[aria-current="page"] svg.ki { --ki-tone: 0.26; }
+/* macOS-style continuous corners (squircles) where the engine draws them (Chromium 139+, so the Windows and Linux
+   webviews), at the same radii; pills and circles stay round. WebKit (macOS) keeps ordinary arcs. */
+@supports (corner-shape: squircle) {
+  *, ::before, ::after { corner-shape: squircle; }
+  [class*="rounded-full"], input[type="range"], input[type="range"]::-webkit-slider-thumb { corner-shape: round; }
+}
 /* every page is the same width (Home's), centred: one place to change it */
 @utility page-width { width: 100%; max-width: 1300px; margin-inline: auto; }
 @utility tabular { font-variant-numeric: tabular-nums; }
 @utility hairline { box-shadow: inset 0 0 0 1px var(--line); }
-@utility fire-gradient { background-image: linear-gradient(135deg, var(--fire-2), var(--fire)); }
+/* the ember fill: flat, with a little light from above, the way a lit button looks (not a decorative gradient) */
+@utility fire-gradient { background-image: linear-gradient(180deg, color-mix(in oklab, var(--fire) 86%, white), var(--fire)); }
 @utility fire-text {
   background-image: linear-gradient(135deg, var(--fire-2), var(--fire));
   -webkit-background-clip: text;
@@ -222,11 +262,7 @@
   color: transparent;
 }
 @utility ambient {
-  background:
-    radial-gradient(60% 50% at 8% 0%, var(--blob-a), transparent 70%),
-    radial-gradient(45% 40% at 92% 10%, var(--blob-c), transparent 70%),
-    radial-gradient(50% 45% at 70% 100%, var(--blob-b), transparent 70%),
-    var(--bg);
+  background: radial-gradient(70% 38% at 30% -6%, var(--blob-a), transparent 72%), var(--bg);
 }
 
 /* ----------------------------------------------------------- animations */
@@ -267,7 +303,6 @@
 .onb-bar { transform-origin: center; animation: levels 1.6s ease-in-out infinite; }
 .onb-in { animation: fade-up 0.45s var(--ease-out-quart) both; }
 .onb-rise { animation: fade-up 0.6s var(--ease-out-quart) both; }
-.onb-glow { box-shadow: 0 0 0 1px color-mix(in oklab, var(--fire) 35%, transparent), 0 24px 70px -18px color-mix(in oklab, var(--fire) 70%, transparent); }
 /* the guided tour's highlight: a ring that breathes around what to look at */
 .tour-ring { box-shadow: 0 0 0 2px var(--fire), 0 0 0 6px color-mix(in oklab, var(--fire) 28%, transparent); animation: tour-pulse 1.8s ease-in-out infinite; }
 @keyframes tour-pulse { 50% { box-shadow: 0 0 0 2px var(--fire), 0 0 0 11px color-mix(in oklab, var(--fire) 8%, transparent); } }

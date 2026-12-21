@@ -127,6 +127,11 @@ cd backend && .venv/Scripts/python -m pytest -q       # backend tests
 pnpm typecheck                                  # UI type check
 ```
 
+The window talks to the shell through `src/lib/ipc.ts`. Every type the shell sends is generated from its Rust type
+into `src/lib/bindings` (ts-rs), and commands fail with `CommandError { kind, message }` (`src-tauri/src/error.rs`).
+After changing a type the shell sends, run `pnpm bindings` and commit the result. `pnpm bindings:check` fails while
+they differ. Details: [modernization/06-typed-ipc.md](modernization/06-typed-ipc.md).
+
 `pnpm tauri dev` starts the UI through `scripts/dev-ui.mjs`; if `pnpm dev` already serves this app on port 1420 it
 reuses that server. Dev builds skip the update check (set `FIREVOICE_UPDATE_URL` to test against a feed).
 

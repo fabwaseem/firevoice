@@ -44,7 +44,7 @@ export function TranscribeView() {
     try {
       const data = await api.stt(source.blob, { language, beam_size: beam, filename: source.name, keyterms: keyterms.trim() || undefined, diarize }, ctl.signal);
       setResult({ data, source, trackId: `stt-${uid()}` });
-      toast.success(`Transcribed ${data.words.length} words · saved in History`);
+      toast.success(`Transcribed ${data.words.length} words, saved in History`);
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
       if ((e as Error).name === "AbortError") return;

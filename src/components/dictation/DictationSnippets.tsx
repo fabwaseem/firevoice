@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { errMessage } from "@/lib/api/hooks";
 import type { DictationSnippet } from "@/lib/api/types";
-import { Button, Card, CardBody, CardHeader, Dialog, EmptyState, Input, Textarea, Tooltip } from "@/components/ui";
+import { Button, Card, CardBody, CardHeader, Dialog, EmptyState, InlineError, Input, Skeleton, Textarea, Tooltip } from "@/components/ui";
 import { VOCAB_KEY, useVocabulary } from "./DictationVocabulary";
 
 /** Short phrases that type longer text: "my address", "sign off", "calendar link". */
@@ -37,7 +37,11 @@ export function DictationSnippetsPanel() {
         }
       />
       <CardBody>
-        {rows.length === 0 ? (
+        {vocab.isLoading ? (
+          <Skeleton className="h-16 rounded-lg" />
+        ) : vocab.isError ? (
+          <InlineError what="your snippets" retry={() => void vocab.refetch()} />
+        ) : rows.length === 0 ? (
           <EmptyState
             icon={<MessageSquareQuote />}
             title="No snippets yet"
@@ -51,12 +55,12 @@ export function DictationSnippetsPanel() {
                 <p className="line-clamp-3 min-w-0 flex-1 text-[13px] leading-relaxed whitespace-pre-wrap text-muted">{s.text}</p>
                 <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                   <Tooltip content="Edit">
-                    <button type="button" aria-label={`Edit ${s.trigger}`} onClick={() => setEdit(s)} className="grid size-8 place-items-center rounded-[9px] text-faint hover:bg-surface-3 hover:text-ink">
+                    <button type="button" aria-label={`Edit ${s.trigger}`} onClick={() => setEdit(s)} className="grid size-8 place-items-center rounded-md text-faint hover:bg-surface-3 hover:text-ink">
                       <Pencil className="size-4" />
                     </button>
                   </Tooltip>
                   <Tooltip content="Remove">
-                    <button type="button" aria-label={`Remove ${s.trigger}`} onClick={() => del.mutate(s.id)} className="grid size-8 place-items-center rounded-[9px] text-faint hover:bg-bad-soft hover:text-bad">
+                    <button type="button" aria-label={`Remove ${s.trigger}`} onClick={() => del.mutate(s.id)} className="grid size-8 place-items-center rounded-md text-faint hover:bg-bad-soft hover:text-bad">
                       <Trash2 className="size-4" />
                     </button>
                   </Tooltip>

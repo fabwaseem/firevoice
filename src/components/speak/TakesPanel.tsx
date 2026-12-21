@@ -1,4 +1,5 @@
 import { QualityView } from "@/components/tools/QualityReport";
+import { modKey } from "@/lib/platform";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,7 +9,7 @@ import { errMessage, qk, useKeptRender } from "@/lib/api/hooks";
 import type { KeptRender, QualityReport, RenderChunk, RenderTake, WordTime } from "@/lib/api/types";
 import { saveBlob } from "@/lib/audio";
 import { usePlayer } from "@/stores/player";
-import { Badge, Button, Card, Dialog, Skeleton, Tooltip } from "@/components/ui";
+import { Badge, Button, Card, Dialog, InlineError, Skeleton, Tooltip } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 
@@ -86,13 +87,14 @@ export function TakesPanel({ renderId, format, onAudio }: {
   };
 
   if (q.isLoading) return <Skeleton className="h-24" />;
-  if (q.isError || !q.data) return null;
+  if (q.isError) return <InlineError what="the passages of this render" retry={() => void q.refetch()} />;
+  if (!q.data) return null;
   const m = q.data;
 
   return (
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ListOrdered className="size-4 shrink-0 text-fire" />Passages and takes</h3>
+        <h3 className="text-[14px] font-semibold text-ink flex items-center gap-2"><ListOrdered className="size-4 shrink-0 text-faint" />Passages and takes</h3>
         <span className="text-[12.5px] text-muted">
           {m.chunks.length} passage{m.chunks.length === 1 ? "" : "s"}
         </span>
@@ -173,14 +175,14 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setDraft(null);
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit("splice");
+                if (e.key === "Escape") { e.preventDefault(); setDraft(null); }
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit("splice"); }
               }}
               rows={2}
               className="w-full resize-y rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[14px] text-ink outline-none focus:border-fire"
             />
             <div className="flex flex-wrap gap-2">
-              <Tooltip content="Keep the original recording; only the words you changed are new (Ctrl+Enter)">
+              <Tooltip content={`Keep the original recording; only the words you changed are new (${modKey}+Enter)`}>
                 <Button size="sm" onClick={() => submit("splice")} leading={<Scissors className="size-3.5" />}>Splice in</Button>
               </Tooltip>
               <Tooltip content="Use the whole re-recorded passage">
@@ -195,10 +197,17 @@ function PassageRow({ c, busy, playing, onPlay, onChoose, onNew, onLock, onEdit 
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {c.takes.map((t) => (
-          <Tooltip key={t.n} content={`Take ${t.n}: score ${t.score}, ${t.duration}s, seed ${t.seed}${t.n === c.chosen ? " (in use)" : " (double-click to use)"}`}>
+          <Tooltip key={t.n} content={`Take ${t.n}: score ${t.score}, ${t.duration}s, seed ${t.seed}${t.n === c.chosen ? " (in use)" : " (double-click or Shift+Enter to use)"}`}>
             <button type="button" onClick={() => onPlay(c.index, t.n)} onDoubleClick={() => onChoose(t.n)} disabled={!!busy}
-              aria-label={`Play take ${t.n}`} aria-pressed={t.n === c.chosen}
-              className={cn("h-7 min-w-7 rounded-[9px] border border-line bg-surface-3 px-1.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-fire hover:text-ink",
+              // choosing a take was double-click only: Shift+Enter does it from the keyboard
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.shiftKey) {
+                  e.preventDefault();
+                  onChoose(t.n);
+                }
+              }}
+              aria-label={`Play take ${t.n}${t.n === c.chosen ? ", in use" : ". Shift+Enter to use it"}`} aria-pressed={t.n === c.chosen}
+              className={cn("h-7 min-w-7 rounded-md border border-line bg-surface-3 px-1.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-fire hover:text-ink",
                 t.n === c.chosen && "border-fire bg-fire-soft text-fire", playing === `${c.index}.${t.n}` && "fire-gradient text-white")}>
               {t.n}
             </button>
@@ -232,14 +241,16 @@ function QAText({ c, take }: { c: RenderChunk; take?: RenderTake }) {
         <span key={i}>
           {i > 0 && " "}
           {w.status === "ok" ? w.text : (
+            // missed and changed words differ in line style as well as colour, and say what was heard to screen readers
             <span title={w.status === "changed" ? `heard: ${w.heard}` : "not heard"}
-              className={cn("cursor-help text-ink underline decoration-wavy underline-offset-4", w.status === "missed" ? "decoration-bad" : "decoration-warn")}>
+              className={cn("cursor-help text-ink underline underline-offset-4", w.status === "missed" ? "decoration-bad decoration-dashed decoration-2" : "decoration-warn decoration-wavy")}>
               {w.text}
+              <span className="sr-only">{w.status === "changed" ? ` (heard as ${w.heard})` : " (not heard)"}</span>
             </span>
           )}
         </span>
       ))}
-      {take.qa.extra.length > 0 && <span className="ml-1 text-[12.5px] text-warn" title="heard but not in the script">+ {take.qa.extra.join(" ")}</span>}
+      {take.qa.extra.length > 0 && <span className="ml-1 text-[12.5px] text-warn" title="heard but not in the script"><span className="sr-only">Also heard, not in the script: </span>+ {take.qa.extra.join(" ")}</span>}
     </>
   );
 }

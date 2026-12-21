@@ -113,8 +113,14 @@ python -m firevoice.server --preload voxcpm2 --token SECRET   # load an engine a
 | `--preload`, `--workers` | comma-separated engines to load at startup, and model copies per preloaded engine |
 | `--token`, `--no-token` | require an API token (also `FIREVOICE_API_KEY`); `--no-token` allows a network address without one, only on a network you trust |
 | `--cors` | comma-separated allowed origins (default: localhost and the desktop app) |
+| `--parent-pid` | stop when this process ends (also `FIREVOICE_PARENT_PID`); the desktop app passes its own, so no server or engine is left running after a crash |
 | `--asr-model`, `--asr-device` | the Whisper model and device (default `auto`) |
 | `--log-level` | `critical`, `error`, `warning` (default), `info` or `debug` |
+
+Two environment variables limit how much of the computer the engines use (the desktop app sets them from its
+performance mode; unset, nothing is limited): `FIREVOICE_CPU_THREADS` is the processor threads each engine process may
+use (as `OMP_NUM_THREADS` and its siblings, unless you set those yourself), and `FIREVOICE_MAX_WORKERS` the most copies
+of one engine that run at once, `--workers` included.
 
 The model stays loaded between requests, so repeated requests are fast.
 

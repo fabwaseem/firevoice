@@ -55,11 +55,11 @@ export function DictationAssistantPanel() {
         <CardHeader
           title="Polish my dictations"
           description="Fixes punctuation and grammar, removes false starts, applies “no wait…” corrections and lays out lists, in the style of the app you are writing in."
-          action={<Switch checked={config.polish} onChange={(v) => set({ polish: v })} disabled={!ready} />}
+          action={<Switch ariaLabel="Polish my dictations" checked={config.polish} onChange={(v) => set({ polish: v })} disabled={!ready} />}
         />
         <CardBody className="space-y-1">
           {config.mode !== "onstop" && (
-            <p className="mb-3 rounded-[10px] bg-info-soft px-3 py-2 text-[12.5px] text-info">
+            <p className="mb-3 rounded-md bg-info-soft px-3 py-2 text-[12.5px] text-info">
               Polishing works when words appear <b>when you stop</b> (Setup tab): live typing cannot rewrite what is already typed.
             </p>
           )}
@@ -68,7 +68,7 @@ export function DictationAssistantPanel() {
               const value = config.styles[kind];
               return (
                 <li key={kind} className="flex items-center gap-3 py-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-surface-2 text-muted">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
                     <Icon className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -90,10 +90,10 @@ export function DictationAssistantPanel() {
               );
             })}
           </ul>
-          <div className="mt-2 grid grid-cols-1 gap-2 rounded-[12px] bg-surface-2 p-3 text-[12.5px] sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-2 rounded-lg bg-surface-2 p-3 text-[12.5px] sm:grid-cols-3">
             {(["formal", "casual", "very casual"] as const).map((s) => (
               <div key={s}>
-                <div className="text-[11px] font-semibold tracking-wide text-faint uppercase">{s}</div>
+                <div className="text-[12.5px] font-medium text-faint">{s}</div>
                 <div className="mt-0.5 text-ink-2">{EXAMPLE[s]}</div>
               </div>
             ))}
@@ -145,7 +145,7 @@ function InstallCard() {
       <CardBody className="pt-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-[12px] fire-gradient text-white">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg fire-gradient text-white">
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0">
@@ -185,7 +185,7 @@ function InstallCard() {
             <ProgressBar value={job.progress ?? 0} />
           </div>
         )}
-        {error && <p className="mt-3 rounded-[10px] bg-bad-soft px-3 py-2 text-[12.5px] text-bad">{error}</p>}
+        {error && <p className="mt-3 rounded-md bg-bad-soft px-3 py-2 text-[12.5px] text-bad">{error}</p>}
       </CardBody>
       <ConfirmDialog
         open={removing}
@@ -211,7 +211,7 @@ function CommandModeCard({ ready }: { ready: boolean }) {
       <CardHeader
         title="Command mode"
         description="Select text in any app, press the command keys and say what to do with it. With nothing selected, it writes what you ask for."
-        action={<Switch checked={on} onChange={(v) => set({ commandHotkey: v ? "Ctrl+Alt+Shift+Space" : "" })} disabled={!ready} />}
+        action={<Switch ariaLabel="Command mode" checked={on} onChange={(v) => set({ commandHotkey: v ? "Ctrl+Alt+Shift+Space" : "" })} disabled={!ready} />}
       />
       <CardBody className="space-y-4">
         {on && (
@@ -232,7 +232,7 @@ function CommandModeCard({ ready }: { ready: boolean }) {
             "Make it shorter",
             "Write a friendly reply saying I'll be there",
           ].map((ex) => (
-            <div key={ex} className="flex items-center gap-2 rounded-[10px] bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
+            <div key={ex} className="flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
               <MousePointerClick className="size-3.5 shrink-0 text-faint" /> “{ex}”
             </div>
           ))}

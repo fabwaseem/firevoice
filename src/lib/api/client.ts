@@ -1,6 +1,6 @@
 import { useSettings } from "@/stores/settings";
 import type { DictationAssistant, DictationHistory, DictationReplacement, DictationSnippet, DictationVocabulary, HistoryItem, HistoryKind, Stats, WakeTeaching } from "./types";
-import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
+import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueMix, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSResult, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
 import { rememberEngineNames } from "@/lib/engineNames";
 import { saveBlob } from "@/lib/audio";
 import { DEFAULT_SERVER, normaliseServerUrl } from "@/stores/settings";
@@ -113,6 +113,14 @@ async function request<T>(path: string, init: RequestOptions = {}, query?: Recor
 }
 
 const json = (body: unknown) => JSON.stringify(body);
+
+/** The audio a render left at its audio_url (response "ref"), fetched as bytes: a long render sent as base64 inside
+ * JSON had to be parsed and turned back into bytes on the thread that draws the window, freezing it for seconds. */
+async function resultBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(url(path), { headers: authHeaders(), signal });
+  if (!res.ok) throw await parseError(res);
+  return res.blob();
+}
 
 // ------------------------------------------------------------------ system
 export const api = {
@@ -267,8 +275,10 @@ export const api = {
     };
   },
   /** Whole-file render with word times. */
-  ttsJson: (req: TTSRequest, signal?: AbortSignal) =>
-    request<TTSJson>("/api/v1/tts", { method: "POST", body: json({ ...req, response: "json" }), signal }),
+  ttsJson: async (req: TTSRequest, signal?: AbortSignal): Promise<TTSResult> => {
+    const { audio_url, ...r } = await request<TTSJson>("/api/v1/tts", { method: "POST", body: json({ ...req, response: "ref" }), signal });
+    return { ...r, blob: await resultBlob(audio_url, signal) };
+  },
 
   /** Sentence-by-sentence SSE stream. Yields parsed events; abort the signal to cancel the render. */
   async *ttsStream(req: TTSRequest, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
@@ -331,7 +341,11 @@ export const api = {
 
   // ---- dialogue
   dialogueParse: (script: string, cast?: Record<string, unknown>) => request<DialogueParse>("/api/v1/dialogue/parse", { method: "POST", body: json({ script, cast }) }),
-  dialogue: (body: Record<string, unknown>) => request<DialogueResult>("/api/v1/dialogue", { method: "POST", body: json(body) }),
+  /** The mix as a Blob, fetched as bytes (see resultBlob), with the turns and words. */
+  dialogue: async (body: Record<string, unknown>): Promise<DialogueMix> => {
+    const { audio_url, ...r } = await request<DialogueResult>("/api/v1/dialogue", { method: "POST", body: json({ ...body, response: "ref" }) });
+    return { ...r, blob: await resultBlob(audio_url) };
+  },
   dialogueZip: async (body: Record<string, unknown>) => {
     const res = await fetch(url("/api/v1/dialogue"), { method: "POST", body: json({ ...body, response: "zip" }), headers: { "Content-Type": "application/json", ...authHeaders() } });
     if (!res.ok) throw await parseError(res);

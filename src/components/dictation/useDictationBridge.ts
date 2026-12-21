@@ -4,7 +4,7 @@ import { api } from "@/lib/api/client";
 import { useAutoAssistant } from "./useAutoAssistant";
 import { useHealth } from "@/lib/api/hooks";
 import { inTauri } from "@/lib/backend";
-import { dictation, onDictation, type DictationResultEvent, type DictationStateEvent, type DictationTextEvent } from "@/lib/dictation";
+import { dictation, onDictation } from "@/lib/dictation";
 import { useDictation, useDictationLive } from "@/stores/dictation";
 import { useSettings } from "@/stores/settings";
 
@@ -63,11 +63,11 @@ export function useDictationBridge() {
     if (!inTauri()) return;
     const live = useDictationLive.getState();
     const subs = [
-      onDictation<DictationStateEvent>("dictation", (e) => {
+      onDictation("dictation", (e) => {
         live.set(e.state === "starting" ? { phase: e.state, message: null, text: "", tentative: "" } : { phase: e.state, message: e.message });
       }),
-      onDictation<DictationTextEvent>("dictation-text", (e) => live.set({ text: e.text, tentative: e.tentative })),
-      onDictation<DictationResultEvent>("dictation-result", (e) => {
+      onDictation("dictation-text", (e) => live.set({ text: e.text, tentative: e.tentative })),
+      onDictation("dictation-result", (e) => {
         const d = useDictation.getState();
         d.add({ text: e.text.trim(), seconds: e.seconds, language: e.language, mode: e.mode });
         // the first dictation went in: the guide around the pill has done its job

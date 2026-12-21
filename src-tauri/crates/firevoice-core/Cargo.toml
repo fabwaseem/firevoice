@@ -1,0 +1,20 @@
+[package]
+name = "firevoice-core"
+version = "2.0.3"
+description = "FireVoice's native core: hardware detection, performance profiles, settings files and (in later milestones) supervision and downloads. No dependency on Tauri, so every part is testable on its own."
+authors = ["Waseem Anjum"]
+license = "MIT"
+publish = false
+edition = "2024"
+rust-version = "1.90"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+# settings files (config.rs); system_profiler's JSON on macOS
+serde_json = "1.0"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+ts-rs = "12"
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.61", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Foundation", "Win32_System_LibraryLoader"] }
+

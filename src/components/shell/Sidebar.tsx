@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation, useMatch, useResolvedPath } from "react-router";
 import {
-  CircleUser,
-  MessageSquareHeart,
   AudioLines,
   BookA,
   BookOpen,
@@ -32,9 +30,6 @@ import { Tooltip } from "@/components/ui";
 import { ServerStatus } from "./ServerStatus";
 import { UpdatePill } from "./UpdateGate";
 import { Logo } from "./Logo";
-import { FeedbackDialog } from "@/components/cloud/FeedbackDialog";
-import { inTauri } from "@/lib/backend";
-import { useCloud } from "@/lib/cloud";
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; badge?: "jobs" };
 
@@ -69,15 +64,13 @@ const GROUPS: { title: string; items: Item[] }[] = [
   },
 ];
 
-GROUPS.push({
-  title: "System",
-  items: [
-    { to: "/jobs", label: "Jobs", icon: ListChecks, badge: "jobs" },
-    { to: "/engines", label: "Engines", icon: Cpu },
-    { to: "/settings", label: "Settings", icon: Settings },
-    { to: "/account", label: "Account", icon: CircleUser },
-  ],
-});
+/** Jobs, Engines and Settings sit at the bottom, outside the list that scrolls, so Settings is always one click
+ * away however short the window. (Account is the button in the title bar.) */
+const SYSTEM: Item[] = [
+  { to: "/jobs", label: "Jobs", icon: ListChecks, badge: "jobs" },
+  { to: "/engines", label: "Engines", icon: Cpu },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
 
 /** Jobs queued or running right now, for the badge on Jobs. */
 function useActiveJobs(): number {
@@ -97,27 +90,30 @@ function NavItem({ item, collapsed, count, fresh }: { item: Item; collapsed: boo
       <Link
         to={item.to}
         data-tour={`nav-${item.to}`}
-        aria-label={collapsed ? item.label : undefined}
+        aria-label={collapsed ? [item.label, count ? `${count} active` : null, fresh && !count ? "new features" : null].filter(Boolean).join(", ") : undefined}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "group relative flex h-9 shrink-0 items-center rounded-[10px] text-[13.5px] font-medium outline-none transition-[background,color] duration-150",
+          "group relative flex h-8 shrink-0 items-center rounded-md text-[13.5px] font-medium outline-none short:h-[30px] transition-[background,color] duration-150",
           collapsed ? "mx-auto w-10 justify-center" : "gap-3 px-3",
-          isActive ? "bg-fire-soft text-fire" : "text-muted hover:bg-surface-3/70 hover:text-ink",
+          // the page you are on: a raised key with its icon lit; the others sit flat in the well
+          isActive
+            ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.14)] ring-1 ring-line [&>svg]:text-fire"
+            : "text-muted hover:bg-surface-3/60 hover:text-ink",
           "focus-visible:ring-2 focus-visible:ring-fire/50",
         )}
       >
-        {/* duotone: the soft fill deepens on hover and on the page you are on */}
-        <Icon variant="duotone" className="size-[18px] shrink-0 transition-transform duration-150 group-active:scale-90" strokeWidth={isActive ? 2 : 1.8} />
+        {/* plain outline icons; the page you are on lights its icon in ember */}
+        <Icon className="size-[18px] shrink-0 transition-transform duration-150 group-active:scale-90" strokeWidth={1.75} />
         {!collapsed && <span className="truncate">{item.label}</span>}
         {fresh && !count && (
           <span
             className={cn(
               "rounded-full fire-gradient font-semibold text-white",
-              collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[10px] tracking-wide uppercase",
+              collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[10px]",
             )}
-            aria-label="New features"
+            aria-hidden={collapsed || undefined}
           >
-            {!collapsed && "New"}
+            {!collapsed && (<>New<span className="sr-only"> features</span></>)}
           </span>
         )}
         {!!count && (
@@ -126,9 +122,10 @@ function NavItem({ item, collapsed, count, fresh }: { item: Item; collapsed: boo
               "flex items-center justify-center rounded-full bg-fire font-semibold text-white tabular",
               collapsed ? "absolute -top-0.5 -right-0.5 size-4 text-[9.5px]" : "ml-auto h-[18px] min-w-[18px] px-1 text-[10.5px]",
             )}
-            aria-label={`${count} active`}
+            aria-hidden={collapsed || undefined}
           >
             {count}
+            <span className="sr-only"> active</span>
           </span>
         )}
       </Link>
@@ -150,40 +147,40 @@ function DictationFeature({ collapsed }: { collapsed: boolean }) {
       <Link
         to="/dictation"
         data-tour="nav-/dictation"
-        aria-label={collapsed ? "Dictation" : undefined}
+        aria-label={collapsed ? (live ? "Dictation, listening" : fresh ? "Dictation, new features" : "Dictation") : undefined}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "group relative flex h-10 shrink-0 items-center rounded-[11px] text-[13.5px] font-semibold outline-none transition-[background,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-fire/50",
+          "group relative flex h-9 shrink-0 items-center rounded-md text-[13.5px] font-semibold outline-none short:h-8 transition-[background,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-fire/50",
           collapsed ? "mx-auto w-10 justify-center" : "gap-2.5 pr-3 pl-1.5",
           isActive
-            ? "fire-gradient text-white shadow-[0_8px_20px_-10px_rgba(255,90,45,0.9)]"
-            : "bg-[linear-gradient(135deg,rgba(255,156,94,0.14),rgba(255,90,45,0.05))] text-ink ring-1 ring-fire/15 hover:ring-fire/35",
+            ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.14)] ring-1 ring-fire/40"
+            : "text-ink ring-1 ring-line hover:bg-surface-3/60 hover:ring-line-strong",
         )}
       >
         <span
           className={cn(
-            "relative grid size-7 shrink-0 place-items-center rounded-[8px] transition-colors",
-            isActive ? "bg-white/20 text-white" : "fire-gradient text-white shadow-[0_4px_10px_-4px_rgba(255,90,45,0.8)]",
+            "relative grid size-[26px] shrink-0 place-items-center rounded-sm fire-gradient short:size-6 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-colors",
           )}
         >
           <Mic className="size-[15px]" strokeWidth={2.3} />
         </span>
         {!collapsed && <span className="truncate">Dictation</span>}
         {live ? (
-          <span className={cn("flex size-2 rounded-full", isActive ? "bg-white" : "bg-fire", collapsed ? "absolute top-1 right-1" : "ml-auto")} aria-label="Listening">
-            <span className={cn("size-2 animate-ping rounded-full", isActive ? "bg-white" : "bg-fire")} />
+          <span className={cn("flex size-2 rounded-full bg-fire", collapsed ? "absolute top-1 right-1" : "ml-auto")} aria-hidden={collapsed || undefined}>
+            <span className="size-2 animate-ping rounded-full bg-fire" aria-hidden />
+            <span className="sr-only">, listening</span>
           </span>
         ) : (
           fresh && (
             <span
               className={cn(
                 "rounded-full font-semibold",
-                isActive ? "bg-white/25 text-white" : "fire-gradient text-white",
-                collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[9.5px] tracking-wide uppercase",
+                "bg-fire-soft text-fire-ink",
+                collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[9.5px]",
               )}
-              aria-label="New features"
+              aria-hidden={collapsed || undefined}
             >
-              {!collapsed && "New"}
+              {!collapsed && (<>New<span className="sr-only"> features</span></>)}
             </span>
           )
         )}
@@ -235,12 +232,12 @@ function Group({ g, collapsed, folded, onToggle, activeJobs }: { g: (typeof GROU
     );
   }
   return (
-    <div className="mt-4">
+    <div className="mt-3 short:mt-2">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="group/h mb-1 flex w-full items-center gap-1 rounded-[8px] px-3 py-0.5 text-[10.5px] font-semibold tracking-[0.12em] text-faint uppercase transition-colors hover:text-muted"
+        className="group/h mb-1 flex w-full items-center gap-1 rounded-sm px-3 py-0.5 text-[12.5px] font-medium text-faint transition-colors hover:text-muted"
       >
         {g.title}
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
@@ -265,20 +262,19 @@ export function Sidebar() {
   const collapsed = useSettings((s) => s.sidebarCollapsed);
   const set = useSettings((s) => s.set);
   const activeJobs = useActiveJobs();
-  const signedIn = !!useCloud().data?.signedIn;
   const [folded, fold] = useFolded();
   const toggle = () => set({ sidebarCollapsed: !collapsed });
 
   return (
     <aside
       className={cn(
-        "relative z-20 flex h-full shrink-0 flex-col border-r border-line bg-bg-elev/80 backdrop-blur-xl transition-[width] duration-200 ease-[var(--ease-out-quart)]",
+        "relative z-20 flex h-full shrink-0 flex-col transition-[width] duration-200 ease-[var(--ease-out-quart)]",
         collapsed ? "w-[68px]" : "w-[232px]",
       )}
       aria-label="Primary"
     >
       {/* brand + collapse */}
-      <div data-tauri-drag-region className={cn("sidebar-brand flex h-16 shrink-0 items-center", collapsed ? "justify-center" : "justify-between pr-2.5 pl-4")}>
+      <div data-tauri-drag-region className={cn("sidebar-brand flex h-14 shrink-0 items-center short:h-12", collapsed ? "justify-center" : "justify-between pr-2.5 pl-4")}>
         {collapsed ? (
           // compact: the logo is the button that opens the sidebar; pointing at it (or focusing it) shows the open icon
           <Tooltip content="Expand sidebar" side="right">
@@ -286,14 +282,14 @@ export function Sidebar() {
               type="button"
               onClick={toggle}
               aria-label="Expand sidebar"
-              className="group relative flex size-10 items-center justify-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-fire/50"
+              className="group relative flex size-10 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-fire/50"
             >
               <Logo
                 size={30}
-                className="shrink-0 drop-shadow-[0_4px_12px_rgba(255,90,45,0.35)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
+                className="shrink-0 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
               />
               <span
-                className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-surface-3/70 text-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="absolute inset-0 flex items-center justify-center rounded-md bg-surface-3/70 text-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
                 aria-hidden
               >
                 <PanelLeftOpen className="size-[18px]" />
@@ -301,9 +297,9 @@ export function Sidebar() {
             </button>
           </Tooltip>
         ) : (
-          <NavLink to="/" className="flex items-center gap-2.5 rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-fire/50" aria-label="FireVoice home">
-            <Logo size={30} className="shrink-0 drop-shadow-[0_4px_12px_rgba(255,90,45,0.35)]" />
-            <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">FireVoice</span>
+          <NavLink to="/" className="flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-fire/50" aria-label="FireVoice home">
+            <Logo size={28} className="shrink-0" />
+            <span className="font-display text-[17px] font-semibold text-ink">FireVoice</span>
           </NavLink>
         )}
         {!collapsed && (
@@ -312,7 +308,7 @@ export function Sidebar() {
               type="button"
               onClick={toggle}
               aria-label="Collapse sidebar"
-              className="flex size-8 items-center justify-center rounded-[9px] text-faint transition-colors hover:bg-surface-3/70 hover:text-ink"
+              className="flex size-8 items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-3/70 hover:text-ink"
             >
               <PanelLeftClose className="size-[17px]" />
             </button>
@@ -325,15 +321,14 @@ export function Sidebar() {
         className={cn("sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-1 pb-3", collapsed ? "no-scrollbar px-0" : "px-2.5")}
         aria-label="Views"
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <NavItem item={{ to: "/", label: "Home", icon: Home, end: true }} collapsed={collapsed} />
           <DictationFeature collapsed={collapsed} />
         </div>
         {GROUPS.map((g) => (
           <Group
             key={g.title}
-            // the Account page is there only while signed in
-            g={signedIn ? g : { ...g, items: g.items.filter((i) => i.to !== "/account") }}
+            g={g}
             collapsed={collapsed}
             folded={!!folded[g.title]}
             onToggle={() => fold(g.title)}
@@ -342,37 +337,55 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {/* updates and the engine's state */}
-      <div className={cn("shrink-0 border-t border-line py-1.5", collapsed ? "px-2 space-y-1.5" : "px-2 space-y-1")}>
+      {/* always on screen: an update when there is one, Jobs, Engines and Settings, and the engine's state */}
+      <div className={cn("shrink-0 px-2 pt-2 pb-2.5", collapsed ? "space-y-1.5" : "space-y-2")}>
         <UpdatePill collapsed={collapsed} />
-        <FeedbackButton collapsed={collapsed} />
+        {collapsed ? (
+          <div className="flex flex-col gap-0.5">
+            {SYSTEM.map((it) => (
+              <NavItem key={it.to} item={it} collapsed count={it.badge === "jobs" ? activeJobs : undefined} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-1">
+            {SYSTEM.map((it) => (
+              <SystemKey key={it.to} item={it} count={it.badge === "jobs" ? activeJobs : undefined} />
+            ))}
+          </div>
+        )}
         <ServerStatus compact={collapsed} />
       </div>
     </aside>
   );
 }
 
-/** "Send feedback": opens the feedback form (desktop app only: it is sent through the app). */
-function FeedbackButton({ collapsed }: { collapsed: boolean }) {
-  const [open, setOpen] = useState(false);
-  if (!inTauri()) return null;
+/** One of Jobs, Engines and Settings: the icon over a short label, a raised key when it is the page shown. */
+function SystemKey({ item, count }: { item: Item; count?: number }) {
+  const Icon = item.icon;
+  const resolved = useResolvedPath(item.to);
+  const isActive = !!useMatch({ path: resolved.pathname, end: false });
   return (
-    <>
-      <Tooltip content="Send feedback" side="right" disabled={!collapsed}>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={collapsed ? "Send feedback" : undefined}
-          className={cn(
-            "group flex h-8 w-full items-center rounded-[9px] text-[12.5px] font-medium text-muted outline-none transition-colors hover:bg-surface-3/70 hover:text-ink focus-visible:ring-2 focus-visible:ring-fire/50",
-            collapsed ? "mx-auto w-10 justify-center" : "gap-2.5 px-2.5",
-          )}
+    <Link
+      to={item.to}
+      data-tour={`nav-${item.to}`}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        "group relative flex h-[46px] flex-col items-center justify-center gap-1 rounded-md text-[11.5px] font-medium outline-none transition-[background,color] duration-150 focus-visible:ring-2 focus-visible:ring-fire/50 short:h-[42px]",
+        isActive
+          ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.14)] ring-1 ring-line [&>svg]:text-fire"
+          : "text-muted hover:bg-surface-3/60 hover:text-ink",
+      )}
+    >
+      <Icon className="size-[17px] shrink-0" strokeWidth={1.75} />
+      {item.label}
+      {!!count && (
+        <span
+          className="absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fire px-1 text-[9.5px] font-semibold text-white tabular"
+          aria-label={`${count} active`}
         >
-          <MessageSquareHeart className="size-4 shrink-0" />
-          {!collapsed && "Send feedback"}
-        </button>
-      </Tooltip>
-      <FeedbackDialog open={open} onOpenChange={setOpen} />
-    </>
+          {count}
+        </span>
+      )}
+    </Link>
   );
 }

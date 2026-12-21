@@ -58,6 +58,10 @@ def test_dialogue_route_mix_stems_zip(svc, tmp_path):
     mix, sr = sf.read(io.BytesIO(__import__("base64").b64decode(j["audio_base64"])))
     stems = {k: sf.read(io.BytesIO(__import__("base64").b64decode(v)))[0] for k, v in j["stems"].items()}
     assert set(stems) == {"Ayesha", "Bilal", "Narrator"} and all(len(x) == len(mix) for x in stems.values())
+    r = c.post("/api/v1/dialogue", json={**body, "response": "ref"}).json()
+    assert "audio_base64" not in r and r["turns"]
+    mix2, _ = sf.read(io.BytesIO(c.get(r["audio_url"]).content))
+    assert len(mix2) == len(mix)
     b0, b1 = j["turns"][1]["start"], j["turns"][1]["end"]
     assert np.abs(stems["Ayesha"][int(b0 * sr) + 100: int(b1 * sr) - 100]).max() == 0          # silent while Bilal speaks
     z = zipfile.ZipFile(io.BytesIO(c.post("/api/v1/dialogue", json={**body, "response": "zip"}).content))

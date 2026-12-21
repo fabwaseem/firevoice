@@ -116,6 +116,15 @@ def test_tts_formats_and_json(c):
     j = c.post("/api/v1/tts", json={"text": "Hello there. Second sentence here.", "voice": DESIGN, "response": "json", "validate": False,
                                     "style": "storyteller", "pace": 1.1, "style_overrides": {"pause": 1.3}, "lufs": None}).json()
     assert j["audio_base64"] and j["words"] and j["engine"] == "null" and j["style"] == "storyteller"
+    # response=ref: the details, and the audio fetched once as plain bytes from audio_url
+    j = c.post("/api/v1/tts", json={"text": "Hello there. Second sentence here.", "voice": DESIGN, "response": "ref", "format": "wav",
+                                    "validate": False}).json()
+    assert "audio_base64" not in j and j["words"] and j["audio_url"].startswith("/api/v1/results/")
+    a = c.get(j["audio_url"])
+    assert a.status_code == 200 and a.headers["content-type"].startswith("audio/wav")
+    assert abs(sf.info(io.BytesIO(a.content)).duration - j["duration"]) < 0.05
+    assert c.get(j["audio_url"]).status_code == 404     # handed out once: the memory is freed as it is fetched
+    assert c.get("/api/v1/results/not-a-result").status_code == 404
 
 
 def test_tts_errors(c):
@@ -208,6 +217,39 @@ def test_auth(svc):
     assert c.get("/api/v1/voices", headers={"x-api-key": "s3cret"}).status_code == 200
     assert c.get("/v1/voices", headers={"xi-api-key": "s3cret"}).status_code == 200
     assert c.get("/api/v1/voices", params={"token": "s3cret"}).status_code == 200
+
+
+def test_loopback_only_refuses_other_host_names(svc):
+    """DNS rebinding: a page whose domain resolves to 127.0.0.1 sends its own name as Host, and is refused."""
+    c = TestClient(create_app(svc, loopback_only=True), base_url="http://127.0.0.1:8787")
+    assert c.get("/health").status_code == 200
+    for host in ("localhost:8787", "LOCALHOST", "[::1]:8787", "127.0.0.1"):
+        assert c.get("/health", headers={"host": host}).status_code == 200, host
+    for host in ("evil.example", "evil.example:8787", "127.0.0.1.evil.example", "192.168.1.20:8787", ""):
+        r = c.get("/api/v1/voices", headers={"host": host})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "bad_request", host
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/api/v1/tts/ws", headers={"host": "evil.example"}) as ws:
+            ws.receive_text()
+    # off by default: a server on a network address (with its token) answers whatever name it is reached by
+    assert TestClient(create_app(svc), base_url="http://firevoice.lan").get("/health").status_code == 200
+
+
+def test_host_name_parsing():
+    from firevoice.server import _host_name
+    assert _host_name("127.0.0.1:8787") == "127.0.0.1"
+    assert _host_name("[::1]:8787") == "::1" and _host_name("[::1]") == "::1"
+    assert _host_name("LocalHost") == "localhost"
+    assert _host_name("::1") == "::1"   # a bare IPv6 address is not split at its colons
+
+
+def test_ffmpeg_setting_takes_only_ffmpeg(c, tmp_path):
+    other = tmp_path / "calc.exe"
+    other.write_bytes(b"MZ")
+    r = c.put("/api/v1/system/settings", json={"ffmpeg": str(other)})
+    assert r.status_code == 400 and "is not ffmpeg" in r.json()["error"]["message"]
+    assert c.put("/api/v1/system/settings", json={"ffmpeg": str(tmp_path / "ffmpeg.exe")}).status_code == 400   # missing
 
 
 def test_elevenlabs_compat(c):

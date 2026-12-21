@@ -11,7 +11,7 @@ import { DropZone, ResultEmpty, ResultHeader, Step, ToolWorkspace, Working } fro
 function Score({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div className="rounded-lg bg-surface-2 px-3 py-2" title={hint}>
-      <div className="text-[11px] font-semibold tracking-[0.06em] text-faint uppercase">{label}</div>
+      <div className="text-[12.5px] font-medium text-faint">{label}</div>
       <div className="mt-0.5 text-[16px] font-semibold text-ink tabular">{value}</div>
     </div>
   );
@@ -42,7 +42,7 @@ export function QualityView({ r }: { r: QualityReport }) {
         icon={r.verdict === "good" ? <CheckCircle2 /> : <AlertTriangle />}
         tone={r.verdict === "good" ? "ok" : "warn"}
         title={r.verdict === "good" ? "Sounds good" : "Worth a listen"}
-        detail={`${r.duration}s checked${r.notes.length ? ` · ${r.notes.length} thing${r.notes.length > 1 ? "s" : ""} to look at` : ""}`}
+        detail={`${r.duration}s checked${r.notes.length ? `, ${r.notes.length} thing${r.notes.length > 1 ? "s" : ""} to look at` : ""}`}
       />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {r.mos && (
@@ -90,7 +90,7 @@ export function QualityView({ r }: { r: QualityReport }) {
       ))}
       {r.notes.map((n) => (
         <p key={n} className="text-[12.5px] text-muted">
-          · {n}
+         , {n}
         </p>
       ))}
     </div>

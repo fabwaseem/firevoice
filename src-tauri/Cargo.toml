@@ -1,5 +1,5 @@
 [package]
-name = "firevoice-desktop"
+name = "firevoice"
 version = "2.0.3"
 description = "FireVoice desktop studio"
 authors = ["Waseem Anjum"]
@@ -8,14 +8,18 @@ publish = false
 edition = "2024"
 rust-version = "1.90"
 
+[workspace]
+members = [".", "crates/firevoice-core"]
+
 [lib]
-name = "firevoice_desktop_lib"
+name = "firevoice_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+firevoice-core = { path = "crates/firevoice-core" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -40,6 +44,9 @@ tauri-plugin-notification = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sha2 = "0.10"
+# the backend's access token (supervise.rs); already in the build through other crates
+getrandom = "0.3"
+ts-rs = "12"
 
 [profile.release]
 codegen-units = 1

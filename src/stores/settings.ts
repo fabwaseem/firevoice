@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isMac } from "@/lib/platform";
 import { persist } from "zustand/middleware";
 import { inTauri } from "@/lib/backend";
 
@@ -48,12 +49,18 @@ export function normaliseServerUrl(raw: string | null | undefined): string {
   }
 }
 
+/** The formats a render can be saved in. Safari's engine (the Mac app) cannot play Ogg or Opus, so the Mac does not
+ * offer them: a render in either would not play in the app. Defined before the store: saved settings are read while
+ * it is created, and a list not yet defined then made that read fail and every setting fall back to its default. */
+export const AUDIO_FORMATS: Settings["format"][] = isMac ? ["mp3", "wav", "flac", "m4a"] : ["mp3", "wav", "flac", "ogg", "opus", "m4a"];
+
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       serverUrl: DEFAULT_SERVER,
       token: "",
-      theme: "system",
+      // light unless the person picks Dark or System in Settings
+      theme: "light",
       format: "mp3",
       autoPlay: true,
       showAdvanced: false,
@@ -69,12 +76,28 @@ export const useSettings = create<Settings>()(
     }),
     {
       name: "firevoice.settings",
-      version: 1,
+      version: 2,
+      // up to version 1 "system" was the default, so a saved "system" almost always means nobody chose it:
+      // those start in light once, and Dark or System picked from now on is kept
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<Settings>;
+        // merge (below) fills in anything missing, so a partial object is enough here
+        if (version < 2 && p.theme === "system") return { ...p, theme: "light" as Theme } as Settings;
+        return p as Settings;
+      },
+      // the engine's address and key come from the app each launch (useBackendLifecycle): the key is never stored here
+      partialize: ({ token: _token, ...rest }) => rest,
       // a bad address saved by an older version must not break the app on launch
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
         // the app always runs and talks to its own engine (older versions let you point it elsewhere or add a key)
-        return { ...current, ...p, serverUrl: DEFAULT_SERVER, token: "", manageBackend: true };
+        let format = p.format;
+        try {
+          if (!format || !AUDIO_FORMATS.includes(format)) format = current.format;
+        } catch {
+          // never lose the saved settings over a check: a failed load keeps the defaults and writes them back
+        }
+        return { ...current, ...p, format: format ?? current.format, serverUrl: DEFAULT_SERVER, token: "", manageBackend: true };
       },
     },
   ),

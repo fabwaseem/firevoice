@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, Check, Cpu, FileText, Loader2, RotateCw } from "@/components/icons";
 import { backend } from "@/lib/backend";
-import { Button, Dialog, ProgressBar } from "@/components/ui";
+import { Button, Dialog, ProgressBar, LogText } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FEATURES, StepHeader } from "./OnboardingLayout";
 import { useFirstRunSetup, type Phase } from "./useFirstRunSetup";
@@ -21,7 +21,11 @@ function noGpuLabel(others: { name: string; vendor: string | null }[] | undefine
   return g.vendor === "nvidia" ? `${name}: its driver is not working, so FireVoice uses your processor for now` : `${name}: not supported yet, so FireVoice uses your processor`;
 }
 
-const gpuName = (n: string | null) => (n ? n.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "") : null);
+/** The backend counts memory and disk in 10^9 bytes; Windows, macOS's memory figures and Settings → This computer count
+ * in 2^30, so a "64 GB" computer would read "66 GB" here and "62 GB" there. Shown the way the rest of the app shows it. */
+const toGib = (decimalGb: number) => (decimalGb * 1e9) / 2 ** 30;
+
+const gpuName =(n: string | null) => (n ? n.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "") : null);
 
 /** The whole setup in one place: what was found on this computer, what it needs, and how far each part is. Nothing
  * here can be skipped: when it is done the next step opens by itself, and FireVoice is ready to render. */
@@ -56,9 +60,9 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
             <div className="min-w-0 text-[13px]">
               <div className="font-medium text-ink">
                 {gpu ?? noGpuLabel(hw.other_gpus)}
-                {hw.vram_gb ? <span className="font-normal text-muted"> · {hw.vram_gb.toFixed(0)} GB graphics memory</span> : null}
-                {hw.ram_gb ? <span className="font-normal text-muted"> · {hw.ram_gb.toFixed(0)} GB RAM</span> : null}
-                {hw.disk_free_gb != null ? <span className="font-normal text-muted"> · {hw.disk_free_gb.toFixed(0)} GB free</span> : null}
+                {hw.vram_gb ? <span className="font-normal text-muted">, {hw.vram_gb.toFixed(0)} GB graphics memory</span> : null}
+                {hw.ram_gb ? <span className="font-normal text-muted">, {toGib(hw.ram_gb).toFixed(0)} GB RAM</span> : null}
+                {hw.disk_free_gb != null ? <span className="font-normal text-muted">, {toGib(hw.disk_free_gb).toFixed(0)} GB free on disk</span> : null}
               </div>
               {fr.engine?.reason && <p className="mt-0.5 leading-relaxed text-muted">{fr.engine.reason}</p>}
             </div>
@@ -71,7 +75,7 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
           <span className="font-medium text-ink tabular">{fr.done ? "Done" : `${Math.round(fr.progress * 100)}%`}</span>
           {!fr.done && fr.etaSeconds != null && <span className="text-faint tabular">{eta(fr.etaSeconds)}</span>}
         </div>
-        <ProgressBar value={fr.done ? 1 : fr.progress} tone={fr.failed ? "info" : "fire"} />
+        <ProgressBar value={fr.done ? 1 : fr.progress} tone={fr.failed ? "info" : "fire"} label="Setting up FireVoice" />
         <ul className="mt-5 space-y-3.5">
           {fr.phases.map((p) => (
             <Row key={p.id} p={p} />
@@ -107,7 +111,7 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
       )}
 
       <Dialog open={log != null} onOpenChange={(v) => !v && setLog(null)} title="Setup log" description="Technical details that help explain what went wrong." size="xl">
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed text-ink-2 select-text">{log || "(empty)"}</pre>
+        <LogText text={log} />
       </Dialog>
     </>
   );
@@ -138,7 +142,8 @@ function Row({ p }: { p: Phase }) {
           <span className={cn("text-[14px] font-medium", p.state === "waiting" ? "text-muted" : "text-ink")}>{p.label}</span>
           {on && p.frac > 0.005 && <span className="shrink-0 text-[12px] text-faint tabular">{Math.round(p.frac * 100)}%</span>}
         </span>
-        <span className="block truncate text-[12.5px] text-muted" title={p.detail}>
+        {/* the step that is running says everything it has to say; the others keep to one line */}
+        <span className={cn("block text-[12.5px] text-muted", !on && "truncate")} title={p.detail}>
           {p.detail}
         </span>
         {on && p.frac > 0.005 && <ProgressBar value={p.frac} className="mt-1.5 h-1" />}
