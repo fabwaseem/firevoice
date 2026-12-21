@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 (2026-12-21)
+
+Dictation fixes: the live text follows you when you switch language mid-sentence (English then Urdu no longer shows a translation), no more invented words like "Tschüss" or "Peace" after "Hey FireVoice" or extra words at the end, the floating pill follows the app's light or dark theme, the first non-English dictation starts faster on computers without an NVIDIA card, dictations stay out of clipboard history, and install progress reads "Step 1 of 2".
+
 ## 2.1.0 (2026-12-21)
 
 A new look, and FireVoice is faster and lighter, especially on Macs and modest computers.
