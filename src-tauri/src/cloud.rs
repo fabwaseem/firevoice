@@ -125,16 +125,9 @@ fn save(app: &AppHandle) {
     saved.token = saved.token.as_deref().map(seal);
     saved.session = saved.session.as_deref().map(seal);
     if let Some(p) = file(app, "cloud.json") {
-        let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
-        let tmp = p.with_extension("json.tmp");
-        // written whole, then swapped in, so a crash mid-write never leaves half a file
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&saved).unwrap_or_default()).is_ok() {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-            }
-            let _ = std::fs::rename(&tmp, &p);
+        // written whole and flushed, then swapped in (a crash never leaves half a file), readable by this user only
+        if let Err(e) = firevoice_core::config::write_atomic_private(&p, &serde_json::to_vec_pretty(&saved).unwrap_or_default()) {
+            log::warn!("cloud: could not save {}: {e}", p.display());
         }
     }
 }
@@ -202,7 +195,7 @@ pub fn save_queue(app: &AppHandle) {
         if q.is_empty() || lock(&st.saved).consent == Some(false) {
             let _ = std::fs::remove_file(p);
         } else {
-            let _ = std::fs::write(p, serde_json::to_vec(&q).unwrap_or_default());
+            let _ = firevoice_core::config::write_atomic(&p, &serde_json::to_vec(&q).unwrap_or_default());
         }
     }
 }

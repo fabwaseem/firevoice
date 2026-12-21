@@ -249,10 +249,10 @@ pub fn build(hw: &HardwareReport, support: &EngineSupport, mode: Mode, custom: O
         Mode::LowResource => Tier::Low,
     };
     match mode {
-        Mode::LowResource if hardware > Tier::Low => reasons.push("Low resource mode: FireVoice keeps to the small engines and half the processor, and leaves the rest of the computer alone.".into()),
+        Mode::LowResource if hardware > Tier::Low => reasons.push("Low resource mode: engines get half the processor and run one at a time, and the rest of the computer stays free.".into()),
         Mode::LowResource => reasons.push("Low resource mode: half the processor, one engine at a time.".into()),
-        Mode::Balanced if hardware > Tier::Mid => reasons.push("Balanced mode: FireVoice stays with the mid-sized engines although this computer could run larger ones.".into()),
-        Mode::Performance if hardware == Tier::Low => reasons.push("Performance mode uses everything this computer has, but cannot take it past the small engines.".into()),
+        Mode::Balanced if hardware > Tier::Mid => reasons.push("Balanced mode: fewer engine copies and less graphics memory than this computer could give.".into()),
+        Mode::Performance if hardware == Tier::Low => reasons.push("Performance mode: every core, but one engine copy at a time is all this computer can take.".into()),
         Mode::Performance => reasons.push("Performance mode: every core, the least memory held back.".into()),
         _ => {}
     }
@@ -459,7 +459,7 @@ mod tests {
         let p = build(&hw, &NOW, Mode::Performance, None);
         assert_eq!(p.tier, Tier::Low);
         assert_eq!(p.limits.cpu_threads, 4);
-        assert!(p.reasons.iter().any(|r| r.contains("cannot take it past the small engines")));
+        assert!(p.reasons.iter().any(|r| r.contains("one engine copy at a time is all this computer can take")));
     }
 
     #[test]

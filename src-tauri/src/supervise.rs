@@ -37,20 +37,9 @@ pub fn is_token(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-#[cfg(unix)]
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    // a file that already existed keeps its old mode through open(): set it again
-    f.set_permissions(fs::Permissions::from_mode(0o600))?;
-    f.write_all(text.as_bytes())
-}
-
-#[cfg(not(unix))]
-fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    // Windows: the app's local data folder is in the user's profile, which only they (and administrators) can read
-    fs::write(path, text)
+    // mode 600 on Unix from the moment it exists; on Windows the app's local data folder is in the user's own profile
+    firevoice_core::config::write_atomic_private(path, text.as_bytes())
 }
 
 /// The port to start the backend on: `preferred` when nothing listens there, otherwise one the system has free.

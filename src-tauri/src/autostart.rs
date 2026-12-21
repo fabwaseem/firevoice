@@ -1,6 +1,6 @@
 //! Start FireVoice when the user signs in, quietly in the tray, so dictation is ready without opening anything.
 //!
-//! On by default; Settings turns it off. The choice is kept in `<app config>/autostart.json`, and the system entry
+//! On by default; Settings turns it off. The choice is kept in the shell's settings (`settings.rs`), and the system entry
 //! (Windows: the per-user `Run` key; Linux: `~/.config/autostart/firevoice.desktop`) is written again on every start,
 //! so it always points at the FireVoice that is installed now (after an update or a move) and comes back if
 //! something removed it. When the user turns FireVoice off in Windows' own startup list (Task Manager, Settings >
@@ -10,19 +10,14 @@
 use std::fs;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use ts_rs::TS;
 
 use crate::error::{CommandError, CommandResult};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// The argument the startup entry passes: start in the tray, without showing the window.
 pub const FLAG: &str = "--autostart";
-
-#[derive(Serialize, Deserialize, Default)]
-struct Saved {
-    enabled: Option<bool>,
-}
 
 #[derive(Serialize, TS, Clone)]
 #[ts(export, rename = "AutostartStatus")]
@@ -42,24 +37,12 @@ pub fn started_at_login() -> bool {
     std::env::args().any(|a| a == FLAG)
 }
 
-fn saved_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("autostart.json"))
+fn enabled(app: &AppHandle) -> bool {
+    crate::settings::get(app).start_at_login
 }
 
-fn load(app: &AppHandle) -> Saved {
-    saved_path(app).and_then(|p| fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
-}
-
-fn save(app: &AppHandle, enabled: bool) {
-    let Some(p) = saved_path(app) else { return };
-    if let Some(dir) = p.parent() {
-        let _ = fs::create_dir_all(dir);
-    }
-    let tmp = p.with_extension("json.tmp");
-    let body = serde_json::to_string(&Saved { enabled: Some(enabled) }).unwrap_or_default();
-    if fs::write(&tmp, body).is_ok() && fs::rename(&tmp, &p).is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
+fn save(app: &AppHandle, on: bool) -> Result<(), String> {
+    crate::settings::update(app, |s| s.start_at_login = on)
 }
 
 const DEV: bool = cfg!(debug_assertions);
@@ -69,11 +52,13 @@ pub fn sync(app: &AppHandle) {
     if !os::SUPPORTED {
         return;
     }
-    let mut enabled = load(app).enabled.unwrap_or(true);
+    let mut enabled = enabled(app);
     if enabled && os::turned_off_by_user() {
         log::info!("autostart: turned off in the system's startup settings; following that");
         enabled = false;
-        save(app, false);
+        if let Err(e) = save(app, false) {
+            log::warn!("autostart: {e}");
+        }
     }
     if DEV {
         return;
@@ -84,7 +69,7 @@ pub fn sync(app: &AppHandle) {
 }
 
 fn status(app: &AppHandle) -> Status {
-    let enabled = os::SUPPORTED && load(app).enabled.unwrap_or(true);
+    let enabled = os::SUPPORTED && enabled(app);
     Status { supported: os::SUPPORTED, enabled, registered: os::SUPPORTED && os::registered(), dev: DEV }
 }
 
@@ -98,7 +83,7 @@ pub fn autostart_set(app: AppHandle, enabled: bool) -> CommandResult<Status> {
     if !os::SUPPORTED {
         return Err(CommandError::unsupported("Starting with the computer is not available on this system."));
     }
-    save(&app, enabled);
+    save(&app, enabled)?;
     if !DEV {
         if enabled {
             // turning it on here also turns it back on in the system's own startup list

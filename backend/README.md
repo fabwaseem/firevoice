@@ -117,6 +117,11 @@ python -m firevoice.server --preload voxcpm2 --token SECRET   # load an engine a
 | `--asr-model`, `--asr-device` | the Whisper model and device (default `auto`) |
 | `--log-level` | `critical`, `error`, `warning` (default), `info` or `debug` |
 
+Two environment variables limit how much of the computer the engines use (the desktop app sets them from its
+performance mode; unset, nothing is limited): `FIREVOICE_CPU_THREADS` is the processor threads each engine process may
+use (as `OMP_NUM_THREADS` and its siblings, unless you set those yourself), and `FIREVOICE_MAX_WORKERS` the most copies
+of one engine that run at once, `--workers` included.
+
 The model stays loaded between requests, so repeated requests are fast.
 
 ```bash

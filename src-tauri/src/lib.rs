@@ -4,6 +4,7 @@ mod cloud;
 mod datafolders;
 mod dictation;
 mod error;
+mod settings;
 mod supervise;
 mod system;
 mod updater;
@@ -104,6 +105,7 @@ pub fn run() {
             backend::backend_finish_setup,
             backend::backend_extras_status,
             system::system_overview,
+            system::performance_set,
             updater::update_check,
             updater::update_install,
             updater::update_download,
@@ -137,6 +139,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // the shell's settings file (migrated from 2.0's autostart.json on the first start), before anything reads it
+            settings::load(app.handle());
             // where the user's data lives, for "delete all FireVoice data" in the uninstaller
             datafolders::record(app.handle());
             // what this computer is, read once in the background: the setup and the settings ask for it

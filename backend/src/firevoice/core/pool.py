@@ -35,6 +35,22 @@ from .registry import EngineSpec, get_engine
 from ..types import Cancelled
 
 
+def env_limit(name: str) -> Optional[int]:
+    """A positive whole number from the environment (the desktop app sets these from its performance mode), or None."""
+    try:
+        v = int(os.environ.get(name, ""))
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
+# what the desktop app's performance mode allows (see docs/modernization/07-config.md); unset when the API runs on its own
+CPU_THREADS = "FIREVOICE_CPU_THREADS"
+MAX_WORKERS = "FIREVOICE_MAX_WORKERS"
+# the thread pools the engines' libraries size themselves from at start (PyTorch, OpenMP, MKL, OpenBLAS, numexpr)
+_THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS")
+
+
 def _kill_tree(proc: subprocess.Popen) -> None:
     """Kill a worker *and its children*. A venv's python.exe on Windows is a launcher stub whose child is the
     real interpreter holding the GPU memory; killing only the stub leaks a 5 GB zombie."""
@@ -105,6 +121,25 @@ class _Worker:
         self.log = pool.log_dir / f"{pool.spec.name}-{index}.log"
 
     # -- process -------------------------------------------------------------
+    def environment(self) -> dict:
+        """The environment the worker process starts with."""
+        spec = self.pool.spec
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(self.pool.src_dir), *spec.extra_pythonpath, env.get("PYTHONPATH", "")]))
+        env["PYTHONUNBUFFERED"] = "1"
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        # less fragmentation in the caching allocator -> several model copies share the card without paging
+        env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        threads = env_limit(CPU_THREADS)
+        if threads:
+            for k in _THREAD_VARS:
+                # a value the user set on purpose wins
+                if k not in os.environ:
+                    env[k] = str(threads)
+        for k, v in spec.env.items():
+            env[k] = v
+        return env
+
     def start(self) -> None:
         spec = self.pool.spec
         self.pool.scratch.mkdir(parents=True, exist_ok=True)   # removed when the pool last stopped
@@ -113,14 +148,7 @@ class _Worker:
             cmd += ["--device", self.pool.device]
         if spec.adapter_kwargs:
             cmd += ["--kw", *[f"{k}={v}" for k, v in spec.adapter_kwargs.items()]]
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(self.pool.src_dir), *spec.extra_pythonpath, env.get("PYTHONPATH", "")]))
-        env["PYTHONUNBUFFERED"] = "1"
-        env.setdefault("PYTHONIOENCODING", "utf-8")
-        # less fragmentation in the caching allocator -> several model copies share the card without paging
-        env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
-        for k, v in spec.env.items():
-            env[k] = v
+        env = self.environment()
         self.log.parent.mkdir(parents=True, exist_ok=True)
         try:                                   # keep one older log; a log never grows past about 5 MB
             if self.log.exists() and self.log.stat().st_size > 5_000_000:
@@ -266,6 +294,10 @@ class EnginePool:
         self.scratch.mkdir(parents=True, exist_ok=True)
         self.log_dir = Path(log_dir) if log_dir else _home() / "logs"
         self.n = max(1, int(workers or self.spec.default_workers))
+        cap = env_limit(MAX_WORKERS)
+        if cap and self.n > cap:
+            _log.info("%s: %d copies asked for, the performance mode allows %d", self.spec.name, self.n, cap)
+            self.n = cap
         self.max_retries = max_retries
         self.workers: list[_Worker] = []
         # (priority, order, job): interactive renders go ahead of background jobs, otherwise first come first served

@@ -8,7 +8,10 @@ use firevoice_core::profile::{self, CustomLimits, EngineSupport, Mode, Profile};
 use serde::Serialize;
 use ts_rs::TS;
 
+use tauri::AppHandle;
+
 use crate::error::CommandResult;
+use crate::settings::Performance;
 
 /// How long a report is reused. Free memory moves all the time, but nothing here decides on it to the second.
 const FRESH: Duration = Duration::from_secs(20);
@@ -18,6 +21,8 @@ const FRESH: Duration = Duration::from_secs(20);
 pub struct SystemOverview {
     hardware: HardwareReport,
     profile: Profile,
+    /// The performance mode that is saved (what the engines get at their next start).
+    saved: Performance,
 }
 
 /// The report every part of the shell shares (the runtime's torch build is chosen from it too).
@@ -55,13 +60,35 @@ pub fn warm() {
 }
 
 /// What this computer is and how FireVoice will use it. `refresh` reads the hardware again now (the free memory
-/// figures); `mode` and `custom` choose the performance mode (automatic when left out).
+/// figures). `mode` and `custom` preview another performance mode without saving it; left out, the saved one is used.
 #[tauri::command]
-pub async fn system_overview(refresh: Option<bool>, mode: Option<Mode>, custom: Option<CustomLimits>) -> CommandResult<SystemOverview> {
+pub async fn system_overview(app: AppHandle, refresh: Option<bool>, mode: Option<Mode>, custom: Option<CustomLimits>) -> CommandResult<SystemOverview> {
+    let saved = crate::settings::get(&app).performance;
+    let mode = mode.unwrap_or(saved.mode);
+    let custom = custom.unwrap_or_else(|| saved.custom.clone());
+    overview(refresh.unwrap_or(false), mode, custom, saved).await
+}
+
+/// Save the performance mode (and, for `custom`, the limits). The engines get it the next time the voice engine
+/// starts: `BackendInfo.engine_limits` says what the running one has.
+#[tauri::command]
+pub async fn performance_set(app: AppHandle, mode: Mode, custom: Option<CustomLimits>) -> CommandResult<SystemOverview> {
+    crate::settings::update(&app, |s| {
+        s.performance.mode = mode;
+        if let Some(c) = custom {
+            s.performance.custom = c;
+        }
+    })?;
+    let saved = crate::settings::get(&app).performance;
+    log::info!("performance mode: {:?}", saved.mode);
+    overview(false, saved.mode, saved.custom.clone(), saved).await
+}
+
+async fn overview(refresh: bool, mode: Mode, custom: CustomLimits, saved: Performance) -> CommandResult<SystemOverview> {
     tauri::async_runtime::spawn_blocking(move || {
-        let hardware = if refresh.unwrap_or(false) { hardware::cached(Duration::ZERO) } else { report() };
-        let profile = profile::build(&hardware, &EngineSupport::CURRENT, mode.unwrap_or_default(), custom.as_ref());
-        SystemOverview { hardware, profile }
+        let hardware = if refresh { hardware::cached(Duration::ZERO) } else { report() };
+        let profile = profile::build(&hardware, &EngineSupport::CURRENT, mode, Some(&custom));
+        SystemOverview { hardware, profile, saved }
     })
     .await
     .map_err(|e| format!("FireVoice could not read this computer's hardware ({e}).").into())

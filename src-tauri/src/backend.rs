@@ -65,6 +65,19 @@ pub struct Backend {
     extras: Mutex<Extras>,
     /// The setup command running now (uv, the downloader), so quitting the app stops it too.
     task_pid: Mutex<Option<u32>>,
+    /// The limits the running backend was started with (from the performance mode).
+    limits: Mutex<Option<EngineLimits>>,
+}
+
+/// What the engines of a running backend were told they may use. The server reads these at start, so a new
+/// performance mode takes effect when the backend starts again.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq)]
+#[ts(export)]
+pub struct EngineLimits {
+    /// Threads each engine process may use on the processor (FIREVOICE_CPU_THREADS).
+    pub cpu_threads: u32,
+    /// Copies of one engine that may run side by side (FIREVOICE_MAX_WORKERS).
+    pub parallel_workers: u32,
 }
 
 /// What the desktop build bundles next to the wheel (`resources/backend/backend.json`).
@@ -153,6 +166,8 @@ pub struct BackendInfo {
     restarts: u32,
     /// How it ended the last time it ended on its own.
     last_exit: Option<String>,
+    /// The limits the running backend was started with.
+    engine_limits: Option<EngineLimits>,
     log_path: String,
     runtime_dir: String,
     setup_running: bool,
@@ -312,7 +327,8 @@ fn installed(app: &AppHandle) -> Option<Installed> {
 
 fn write_installed(app: &AppHandle, i: &Installed) -> Result<(), String> {
     let s = serde_json::to_string_pretty(i).map_err(|e| e.to_string())?;
-    fs::write(runtime_dir(app).join("installed.json"), s).map_err(|e| e.to_string())
+    // the marker that says the runtime is complete: never half written, even if the computer goes off right now
+    firevoice_core::config::write_atomic(&runtime_dir(app).join("installed.json"), s.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn log_path(app: &AppHandle) -> PathBuf {
@@ -385,6 +401,7 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
         restarting: wanted && !running,
         restarts: lock(&st.restarts).used() as u32,
         last_exit: lock(&st.last_exit).clone(),
+        engine_limits: if running { *lock(&st.limits) } else { None },
         log_path: log_path(app).display().to_string(),
         runtime_dir: runtime_dir(app).display().to_string(),
         setup_running: *lock(&st.setup_running),
@@ -430,6 +447,9 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         log::error!("no API token at {}: {e}", token_path(app).display());
         format!("FireVoice could not create the key its voice engine needs ({e}).")
     })?;
+    // what the performance mode allows, read again at every start so a changed mode applies from the next one
+    let profile = crate::settings::profile(app);
+    let limits = EngineLimits { cpu_threads: profile.limits.cpu_threads, parallel_workers: profile.limits.parallel_workers };
     let port = supervise::choose_port(preferred);
     if port != preferred {
         log::warn!("port {preferred} is in use by another program: the backend uses port {port}");
@@ -452,6 +472,8 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         .env("FIREVOICE_API_KEY", &token)
         // the server stops by itself when this app is gone, even if it crashed and never called stop()
         .env("FIREVOICE_PARENT_PID", std::process::id().to_string())
+        .env("FIREVOICE_CPU_THREADS", limits.cpu_threads.to_string())
+        .env("FIREVOICE_MAX_WORKERS", limits.parallel_workers.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(f))
         .stderr(Stdio::from(err));
@@ -473,8 +495,15 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         log::error!("could not start {}: {e}", python.display());
         format!("FireVoice could not start its voice engine ({e}).")
     })?;
-    log::info!("FireVoice backend started, pid {}, port {port}", child.id());
+    log::info!(
+        "FireVoice backend started, pid {}, port {port}; {:?} mode: {} processor threads, engine copies at once: {}",
+        child.id(),
+        profile.mode,
+        limits.cpu_threads,
+        limits.parallel_workers
+    );
     *lock(&st.child) = Some(child);
+    *lock(&st.limits) = Some(limits);
     *lock(&st.port) = Some(port);
     *lock(&st.token) = Some(token);
     Ok(())

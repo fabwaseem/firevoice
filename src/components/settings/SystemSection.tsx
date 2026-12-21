@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Cpu, HardDrive, Monitor, RefreshCw, Zap } from "@/components/icons";
-import { Badge, Button, Card, CardBody, CardHeader, Label, Skeleton } from "@/components/ui";
-import { DEVICE_LABEL, TIER_LABEL, fmtGb, systemOverview, type AccelBackend, type SystemOverview } from "@/lib/system";
+import { Badge, Button, Card, CardBody, CardHeader, Input, Label, Segmented, Skeleton } from "@/components/ui";
+import { DEVICE_LABEL, MODES, TIER_LABEL, fmtGb, performanceSet, systemOverview, type AccelBackend, type CustomLimits, type Mode, type SystemOverview } from "@/lib/system";
 import { inTauri } from "@/lib/backend";
+import { useBackend } from "@/stores/backend";
 
 const ACCEL: { key: keyof SystemOverview["hardware"]["acceleration"]; label: string }[] = [
   { key: "cuda", label: "CUDA" },
@@ -34,11 +35,50 @@ function AccelBadge({ label, b }: { label: string; b: AccelBackend }) {
   );
 }
 
+/** A whole number of at least 1 typed into a field, or null for "automatic" (empty). */
+function count(text: string): number | null | "bad" {
+  if (text.trim() === "") return null;
+  const n = Number(text);
+  return Number.isInteger(n) && n >= 1 && n <= 1024 ? n : "bad";
+}
+
+/** The two custom limits the engines act on: processor threads and copies of an engine. Saved when a field is left. */
+function CustomFields({ saved, onSave, disabled }: { saved: CustomLimits; onSave: (c: CustomLimits) => void; disabled: boolean }) {
+  const [threads, setThreads] = useState(saved.cpu_threads?.toString() ?? "");
+  const [copies, setCopies] = useState(saved.parallel_workers?.toString() ?? "");
+  const t = count(threads);
+  const c = count(copies);
+  const commit = () => {
+    if (t === "bad" || c === "bad") return;
+    if (t === saved.cpu_threads && c === saved.parallel_workers) return;
+    onSave({ ...saved, cpu_threads: t, parallel_workers: c });
+  };
+  return (
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <label className="block">
+        <span className="mb-1 block text-[12px] text-muted">Processor threads per engine</span>
+        <Input inputMode="numeric" placeholder="Automatic" value={threads} disabled={disabled} aria-invalid={t === "bad"}
+          onChange={(e) => setThreads(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-[12px] text-muted">Copies of an engine at once</span>
+        <Input inputMode="numeric" placeholder="Automatic" value={copies} disabled={disabled} aria-invalid={c === "bad"}
+          onChange={(e) => setCopies(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+      </label>
+      {(t === "bad" || c === "bad") && <p className="text-[12px] text-bad sm:col-span-2">A whole number from 1, or empty for automatic.</p>}
+    </div>
+  );
+}
+
 /** What FireVoice sees of this computer and how it will use it (read natively by the desktop shell). */
 export function SystemSection() {
   const [data, setData] = useState<SystemOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const running = useBackend((s) => s.info?.running ?? false);
+  const started = useBackend((s) => s.info?.engine_limits ?? null);
 
   const load = useCallback(async (refresh: boolean) => {
     setBusy(true);
@@ -55,6 +95,28 @@ export function SystemSection() {
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  const choose = async (mode: Mode, custom?: CustomLimits) => {
+    setSaving(true);
+    try {
+      setData(await performanceSet(mode, custom));
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const restart = async () => {
+    setRestarting(true);
+    try {
+      await useBackend.getState().stop();
+      await useBackend.getState().start();
+    } finally {
+      setRestarting(false);
+    }
+  };
 
   if (!inTauri()) return null;
 
@@ -93,15 +155,36 @@ export function SystemSection() {
   const gpus = hw.gpus.filter((g) => g.kind !== "virtual");
   const cores = hw.cpu.physical_cores ? `${hw.cpu.physical_cores} cores, ${hw.cpu.logical_cores} threads` : `${hw.cpu.logical_cores} threads`;
   const attention = [...p.warnings, ...p.unused, ...hw.notes];
+  // the running voice engine keeps the limits it started with until it starts again
+  const stale = running && started != null && (started.cpu_threads !== p.limits.cpu_threads || started.parallel_workers !== p.limits.parallel_workers);
 
   return (
     <Card>
       <CardHeader
         title="This computer"
-        description="What FireVoice found on this computer, read directly from the system, and the profile it suggests for it."
+        description="What FireVoice found on this computer, read directly from the system, and how much of it the voice engines may use."
         action={action}
       />
       <CardBody className="space-y-5">
+        <div>
+          <Label>Performance mode</Label>
+          <Segmented<Mode> ariaLabel="Performance mode" size="sm" value={data.saved.mode} onChange={(m) => void choose(m)} options={MODES.map(({ value, label }) => ({ value, label }))} />
+          <p className="mt-1.5 text-[12px] text-muted">{MODES.find((m) => m.value === data.saved.mode)?.hint}</p>
+          {data.saved.mode === "custom" && <CustomFields saved={data.saved.custom} disabled={saving} onSave={(c) => void choose("custom", c)} />}
+          {stale && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2">
+              <p className="min-w-0 flex-1 text-[12px] text-ink-2">
+                The voice engine is still using {started.cpu_threads} processor threads and up to {started.parallel_workers}{" "}
+                {started.parallel_workers === 1 ? "copy" : "copies"} of an engine. The new mode applies when it starts again; a render in progress stops.
+              </p>
+              <Button size="sm" variant="secondary" onClick={() => void restart()} disabled={restarting}>
+                <RefreshCw className={restarting ? "size-3.5 animate-spin" : "size-3.5"} />
+                Restart the voice engine
+              </Button>
+            </div>
+          )}
+        </div>
+
         <div className="rounded-xl border border-line bg-surface-2 p-4">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={p.tier === "high" ? "fire" : p.tier === "mid" ? "info" : "neutral"}>{TIER_LABEL[p.tier]}</Badge>

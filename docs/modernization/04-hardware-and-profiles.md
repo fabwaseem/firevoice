@@ -77,8 +77,8 @@ A processor without AVX2 also gets a warning that speech will be slow.
   `nvidia-smi -L` on its own.
 - **Log**: one summary line at start, then notes and warnings.
 
-The mode is not selectable in the UI yet. Nothing in the app consumes it until engine selection moves to the core (M3/M4).
-A selector that changes nothing would be a placeholder.
+Since M4 the mode is chosen in Settings → This computer, and the engines are started with its thread and copy limits
+([07-config.md](07-config.md)).
 
 ## Tests
 
