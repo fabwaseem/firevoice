@@ -70,7 +70,7 @@ export function Select({
           <RS.Viewport>
             {[...groups.entries()].map(([group, items]) => (
               <RS.Group key={group ?? "_"}>
-                {group && <RS.Label className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">{group}</RS.Label>}
+                {group && <RS.Label className="px-2.5 pt-2 pb-1 text-[12.5px] font-medium text-faint">{group}</RS.Label>}
                 {items.map((o) => (
                   <RS.Item
                     key={o.value}

@@ -84,7 +84,7 @@ export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: En
       {!engine.ready && !running && engine.compat?.status !== "no" && (
         <div className="mt-auto flex items-center gap-3 pt-5">
           {engine.installable ? (
-            <Button size="sm" variant="primary" leading={<HardDriveDownload className="size-4" />} onClick={() => setPlanOpen(true)}>
+            <Button size="sm" variant="outline" leading={<HardDriveDownload className="size-4" />} onClick={() => setPlanOpen(true)}>
               Install
             </Button>
           ) : (

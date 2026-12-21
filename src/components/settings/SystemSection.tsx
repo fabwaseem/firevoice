@@ -18,7 +18,7 @@ function Row({ icon, title, children }: { icon: React.ReactNode; title: string; 
     <div className="flex gap-3">
       <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-3 text-muted [&>svg]:size-4">{icon}</div>
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
+        <div className="text-[12.5px] font-medium text-muted">{title}</div>
         <div className="mt-0.5 text-[13px] text-ink">{children}</div>
       </div>
     </div>

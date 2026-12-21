@@ -93,7 +93,7 @@ export function DictationAssistantPanel() {
           <div className="mt-2 grid grid-cols-1 gap-2 rounded-[12px] bg-surface-2 p-3 text-[12.5px] sm:grid-cols-3">
             {(["formal", "casual", "very casual"] as const).map((s) => (
               <div key={s}>
-                <div className="text-[11px] font-semibold tracking-wide text-faint uppercase">{s}</div>
+                <div className="text-[12.5px] font-medium text-faint">{s}</div>
                 <div className="mt-0.5 text-ink-2">{EXAMPLE[s]}</div>
               </div>
             ))}

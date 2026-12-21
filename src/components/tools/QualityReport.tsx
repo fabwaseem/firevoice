@@ -11,7 +11,7 @@ import { DropZone, ResultEmpty, ResultHeader, Step, ToolWorkspace, Working } fro
 function Score({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div className="rounded-lg bg-surface-2 px-3 py-2" title={hint}>
-      <div className="text-[11px] font-semibold tracking-[0.06em] text-faint uppercase">{label}</div>
+      <div className="text-[12.5px] font-medium text-faint">{label}</div>
       <div className="mt-0.5 text-[16px] font-semibold text-ink tabular">{value}</div>
     </div>
   );

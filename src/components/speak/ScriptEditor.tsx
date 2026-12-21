@@ -50,14 +50,14 @@ export function ScriptEditor({ supportsTags, supportsStyles = true, disabled, cl
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       <div className="flex flex-wrap items-center gap-1.5 px-1 pb-2">
-        <span className="mr-1 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">Insert</span>
+        <span className="mr-1 text-[12.5px] font-medium text-muted">Insert</span>
         {MARKUP.filter((m) => (!m.needsTags || supportsTags) && (!m.needsStyles || supportsStyles)).map((m) => (
           <Tooltip key={m.label} content={m.hint}>
             <button
               type="button"
               disabled={disabled}
               onClick={() => insert(m.insert)}
-              className="h-7 rounded-[8px] border border-line bg-surface px-2 font-mono text-[11.5px] text-ink-2 transition-colors hover:border-line-strong hover:text-ink disabled:opacity-50"
+              className="h-7 rounded-md border border-line bg-surface px-2.5 text-[12.5px] font-medium text-ink-2 shadow-[var(--edge)] transition-colors hover:border-line-strong hover:text-ink disabled:opacity-50"
             >
               {m.label}
             </button>
@@ -69,9 +69,9 @@ export function ScriptEditor({ supportsTags, supportsStyles = true, disabled, cl
             disabled={disabled}
             value=""
             onChange={(e) => { if (e.target.value) insert(e.target.value); }}
-            className="h-7 rounded-[8px] border border-line bg-surface px-2 font-mono text-[11.5px] text-ink-2 hover:border-line-strong disabled:opacity-50"
+            className="h-7 rounded-md border border-line bg-surface px-2 text-[12.5px] font-medium text-ink-2 shadow-[var(--edge)] hover:border-line-strong disabled:opacity-50"
           >
-            <option value="">delivery…</option>
+            <option value="">Delivery…</option>
             {["whisper", "excited", "calm", "sad", "angry", "serious", "dramatic", "curious", "normal"].map((t) => <option key={t} value={`[${t}]`}>[{t}]</option>)}
           </select>
         </Tooltip>
@@ -129,7 +129,7 @@ export function ScriptEditor({ supportsTags, supportsStyles = true, disabled, cl
 
       <div className="flex items-center justify-between px-1 pt-2 text-[12px] text-faint tabular">
         <span>
-          {words} words · {text.length} chars
+          {words} words, {text.length} characters
         </span>
         <span>≈ {estSeconds < 60 ? `${estSeconds} s` : `${Math.floor(estSeconds / 60)}:${String(estSeconds % 60).padStart(2, "0")}`} of speech</span>
       </div>

@@ -86,7 +86,7 @@ export function AccountView() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardBody className="space-y-2 pt-5">
-              <div className="flex items-center gap-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <Sparkles className="size-3.5" /> Plan
               </div>
               <div className="text-[22px] font-semibold tracking-tight text-ink">{plan}</div>
@@ -95,7 +95,7 @@ export function AccountView() {
           </Card>
           <Card>
             <CardBody className="space-y-1.5 pt-5 text-[13px] text-ink-2">
-              <div className="flex items-center gap-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <ShieldCheck className="size-3.5" /> This computer
               </div>
               <p>{typeof s.installs === "number" ? `${s.installs} computer${s.installs === 1 ? "" : "s"} signed in to this account.` : "Signed in on this computer."}</p>

@@ -63,7 +63,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-[11px] bg-surface-3 p-0.5", className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex items-center gap-0.5 rounded-[10px] bg-surface-3 p-0.5", className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -74,9 +74,9 @@ export function Segmented<T extends string>({
             aria-checked={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-[9px] font-medium whitespace-nowrap transition-[background,color,box-shadow]",
+              "inline-flex items-center gap-1.5 rounded-[8px] font-medium whitespace-nowrap transition-[background,color,box-shadow]",
               size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]",
-              on ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+              on ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.12)]" : "text-muted hover:text-ink",
             )}
           >
             {o.icon}

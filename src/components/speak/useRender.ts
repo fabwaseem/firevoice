@@ -44,7 +44,7 @@ function trackMeta(req: TTSRequest, engine?: string): Pick<Track, "title" | "sub
     title: truncate(firstLine || "Untitled render", 64),
     subtitle: [req.voice === "default" ? "Default voice" : req.voice?.startsWith("design:") ? "Designed voice" : req.voice, req.style, engineName(engine ?? req.engine)]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
   };
 }
 

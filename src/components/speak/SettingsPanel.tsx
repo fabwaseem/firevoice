@@ -31,7 +31,7 @@ function Section({ title, children, defaultOpen = false, right }: { title: strin
   return (
     <section className="border-t border-line first:border-t-0">
       <div className="flex items-center justify-between py-3">
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="-mx-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-fire/40">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="-mx-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[12.5px] font-medium text-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-fire/40">
           <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
           {title}
         </button>
@@ -59,8 +59,8 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
   const engineOptions = engines.map((e) => ({
     value: e.name,
     label: e.title,
-    description: [e.tier && e.tier.quality !== "-" ? `${e.tier.quality} · ${e.tier.size} · ${e.tier.speed}` : null,
-      e.ready ? (e.loaded ? "Loaded" : null) : "Not installed"].filter(Boolean).join(" · "),
+    description: [e.tier && e.tier.quality !== "-" ? `${e.tier.quality}, size ${e.tier.size}, ${e.tier.speed}` : null,
+      e.ready ? (e.loaded ? "Loaded" : null) : "Not installed"].filter(Boolean).join(", "),
     disabled: !e.ready,
     group: e.ready ? "Installed" : "Not installed",
   }));
@@ -72,9 +72,9 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
         <Select value={s.engine ?? engine?.name ?? ""} onChange={(v) => s.set({ engine: v, params: {} })} options={engineOptions} placeholder="Default engine" ariaLabel="Engine" />
         {engine?.tagline && (
           <p className="-mt-2 text-[12px] leading-snug text-muted">
-            {engine.tagline}
+            {engine.tagline.charAt(0).toUpperCase() + engine.tagline.slice(1)}
             {engine.tier && engine.tier.quality !== "-" && (
-              <span className="text-faint"> · {engine.tier.quality} · size {engine.tier.size} · {engine.tier.speed}</span>
+              <span className="mt-2 flex flex-wrap gap-1.5">{[engine.tier.quality, `Size ${engine.tier.size}`, engine.tier.speed].map((t) => <Badge key={t}>{t}</Badge>)}</span>
             )}
           </p>
         )}

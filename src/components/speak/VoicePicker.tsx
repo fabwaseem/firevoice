@@ -90,7 +90,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
                 <span className="block truncate text-[12px] text-muted">Describe it, hear three takes, keep one in Voices</span>
               </span>
             </button>
-            <div className="mt-2 mb-1 px-2 text-[11px] font-semibold tracking-[0.08em] text-faint uppercase">Library · {list.length}</div>
+            <div className="mt-2 mb-1 px-2 text-[12.5px] font-medium text-faint">Library, {list.length} voices</div>
             {voices.isLoading && <div className="px-2 py-4 text-[13px] text-muted">Loading voices…</div>}
             {voices.isError && <div className="px-2 py-4 text-[13px] text-bad">Could not load voices.</div>}
             {list.map((v) => (
@@ -103,7 +103,7 @@ export function VoicePicker({ value, onChange, disabled }: { value: string; onCh
                 image={api.voiceAvatarUrl(v)}
                 tile={v.avatar ? null : initials(v.name)}
                 title={v.name}
-                subtitle={v.tagline || [v.description, langName(v.language), v.gender, v.accent].filter(Boolean).join(" · ")}
+                subtitle={v.tagline || [v.description, langName(v.language), v.gender, v.accent].filter(Boolean).join(", ")}
                 badges={
                   <>
                     {v.favorite && <Heart className="size-3.5 fill-fire text-fire" aria-label="favorite" />}

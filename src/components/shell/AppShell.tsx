@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { Toaster } from "sonner";
 import { useSettings, applyTheme } from "@/stores/settings";
@@ -70,24 +70,21 @@ export function AppShell() {
       window.removeEventListener("unhandledrejection", onRejection);
     };
   }, []);
-  // the title bar floats over the page: once the page has scrolled under it, it frosts a little more
-  const [scrolled, setScrolled] = useState(false);
 
   return (
     <TooltipProvider>
-      <div className="ambient relative flex h-full w-full overflow-hidden">
+      {/* the sidebar is the recessed well of the window; the page is the raised panel beside it */}
+      <div className="relative flex h-full w-full overflow-hidden bg-bg-elev">
         <Sidebar />
-        {/* content column: the player floats over it, never over the sidebar */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <TitleBar overlay scrolled={scrolled} />
+        {/* content column: the window's own strip (drag, account, window buttons) on the well, the page panel under it;
+            the player floats over the panel, never over the sidebar */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TitleBar />
+          <div className={cn("stage ambient relative mr-2 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl", !inTauri() && "mt-2")}>
           <main
             ref={mainRef}
             id="main"
-            onScroll={(e) => {
-              const s = e.currentTarget.scrollTop > 2;
-              if (s !== scrolled) setScrolled(s);
-            }}
-            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-8 pb-6 transition-[padding] duration-300", inTauri() ? "pt-12" : "pt-7")}
+            className={cn("main-scroll relative min-h-0 flex-1 overflow-y-auto px-9 pt-8 pb-6 transition-[padding] duration-300")}
             style={{ paddingBottom: hasTrack ? 116 : 28 }}
           >
             <FinishSetupBanner />
@@ -101,6 +98,7 @@ export function AppShell() {
             </Suspense>
           </main>
           <PlayerBar />
+          </div>
         </div>
         {/* torch and the voice libraries still installing after the first run, and engines installing */}
         <BackgroundSetup />

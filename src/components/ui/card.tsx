@@ -19,7 +19,7 @@ export function CardHeader({
   return (
     <div className={cn("flex items-start justify-between gap-4 px-5 pt-4 pb-3", className)}>
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
@@ -31,11 +31,11 @@ export function CardBody({ className, ...rest }: HTMLAttributes<HTMLDivElement>)
   return <div className={cn("px-5 pb-5", className)} {...rest} />;
 }
 
-/** Uppercase micro label used above groups of controls. */
+/** The name of a group of controls, in sentence case: it names the thing, it does not shout. */
 export function Label({ className, children, htmlFor, hint, icon }: { className?: string; children: ReactNode; htmlFor?: string; hint?: ReactNode; icon?: ReactNode }) {
   return (
     <div className={cn("mb-1.5 flex items-baseline justify-between gap-3", className)}>
-      <label htmlFor={htmlFor} className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-faint">
+      <label htmlFor={htmlFor} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-faint">
         {icon}
         {children}
       </label>

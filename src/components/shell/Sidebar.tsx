@@ -102,7 +102,10 @@ function NavItem({ item, collapsed, count, fresh }: { item: Item; collapsed: boo
         className={cn(
           "group relative flex h-9 shrink-0 items-center rounded-[10px] text-[13.5px] font-medium outline-none transition-[background,color] duration-150",
           collapsed ? "mx-auto w-10 justify-center" : "gap-3 px-3",
-          isActive ? "bg-fire-soft text-fire" : "text-muted hover:bg-surface-3/70 hover:text-ink",
+          // the page you are on: a raised key with its icon lit; the others sit flat in the well
+          isActive
+            ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.14)] ring-1 ring-line [&>svg]:text-fire"
+            : "text-muted hover:bg-surface-3/60 hover:text-ink",
           "focus-visible:ring-2 focus-visible:ring-fire/50",
         )}
       >
@@ -113,7 +116,7 @@ function NavItem({ item, collapsed, count, fresh }: { item: Item; collapsed: boo
           <span
             className={cn(
               "rounded-full fire-gradient font-semibold text-white",
-              collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[10px] tracking-wide uppercase",
+              collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[10px]",
             )}
             aria-label="New features"
           >
@@ -153,33 +156,32 @@ function DictationFeature({ collapsed }: { collapsed: boolean }) {
         aria-label={collapsed ? "Dictation" : undefined}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "group relative flex h-10 shrink-0 items-center rounded-[11px] text-[13.5px] font-semibold outline-none transition-[background,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-fire/50",
+          "group relative flex h-10 shrink-0 items-center rounded-[10px] text-[13.5px] font-semibold outline-none transition-[background,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-fire/50",
           collapsed ? "mx-auto w-10 justify-center" : "gap-2.5 pr-3 pl-1.5",
           isActive
-            ? "fire-gradient text-white shadow-[0_8px_20px_-10px_rgba(255,90,45,0.9)]"
-            : "bg-[linear-gradient(135deg,rgba(255,156,94,0.14),rgba(255,90,45,0.05))] text-ink ring-1 ring-fire/15 hover:ring-fire/35",
+            ? "bg-surface text-ink shadow-[var(--edge),0_1px_2px_rgba(0,0,0,0.14)] ring-1 ring-fire/40"
+            : "text-ink ring-1 ring-line hover:bg-surface-3/60 hover:ring-line-strong",
         )}
       >
         <span
           className={cn(
-            "relative grid size-7 shrink-0 place-items-center rounded-[8px] transition-colors",
-            isActive ? "bg-white/20 text-white" : "fire-gradient text-white shadow-[0_4px_10px_-4px_rgba(255,90,45,0.8)]",
+            "relative grid size-7 shrink-0 place-items-center rounded-[7px] fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-colors",
           )}
         >
           <Mic className="size-[15px]" strokeWidth={2.3} />
         </span>
         {!collapsed && <span className="truncate">Dictation</span>}
         {live ? (
-          <span className={cn("flex size-2 rounded-full", isActive ? "bg-white" : "bg-fire", collapsed ? "absolute top-1 right-1" : "ml-auto")} aria-label="Listening">
-            <span className={cn("size-2 animate-ping rounded-full", isActive ? "bg-white" : "bg-fire")} />
+          <span className={cn("flex size-2 rounded-full bg-fire", collapsed ? "absolute top-1 right-1" : "ml-auto")} aria-label="Listening">
+            <span className="size-2 animate-ping rounded-full bg-fire" />
           </span>
         ) : (
           fresh && (
             <span
               className={cn(
                 "rounded-full font-semibold",
-                isActive ? "bg-white/25 text-white" : "fire-gradient text-white",
-                collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[9.5px] tracking-wide uppercase",
+                "bg-fire-soft text-fire-ink",
+                collapsed ? "absolute top-0.5 right-0.5 size-2" : "ml-auto px-1.5 py-px text-[9.5px]",
               )}
               aria-label="New features"
             >
@@ -240,7 +242,7 @@ function Group({ g, collapsed, folded, onToggle, activeJobs }: { g: (typeof GROU
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="group/h mb-1 flex w-full items-center gap-1 rounded-[8px] px-3 py-0.5 text-[10.5px] font-semibold tracking-[0.12em] text-faint uppercase transition-colors hover:text-muted"
+        className="group/h mb-1 flex w-full items-center gap-1 rounded-[8px] px-3 py-0.5 text-[12.5px] font-medium text-faint transition-colors hover:text-muted"
       >
         {g.title}
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
@@ -272,7 +274,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "relative z-20 flex h-full shrink-0 flex-col border-r border-line bg-bg-elev/80 backdrop-blur-xl transition-[width] duration-200 ease-[var(--ease-out-quart)]",
+        "relative z-20 flex h-full shrink-0 flex-col transition-[width] duration-200 ease-[var(--ease-out-quart)]",
         collapsed ? "w-[68px]" : "w-[232px]",
       )}
       aria-label="Primary"
@@ -290,7 +292,7 @@ export function Sidebar() {
             >
               <Logo
                 size={30}
-                className="shrink-0 drop-shadow-[0_4px_12px_rgba(255,90,45,0.35)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
+                className="shrink-0 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0"
               />
               <span
                 className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-surface-3/70 text-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -302,8 +304,8 @@ export function Sidebar() {
           </Tooltip>
         ) : (
           <NavLink to="/" className="flex items-center gap-2.5 rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-fire/50" aria-label="FireVoice home">
-            <Logo size={30} className="shrink-0 drop-shadow-[0_4px_12px_rgba(255,90,45,0.35)]" />
-            <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">FireVoice</span>
+            <Logo size={28} className="shrink-0" />
+            <span className="font-display text-[17px] font-semibold text-ink">FireVoice</span>
           </NavLink>
         )}
         {!collapsed && (
@@ -343,7 +345,7 @@ export function Sidebar() {
       </nav>
 
       {/* updates and the engine's state */}
-      <div className={cn("shrink-0 border-t border-line py-1.5", collapsed ? "px-2 space-y-1.5" : "px-2 space-y-1")}>
+      <div className={cn("shrink-0 py-2", collapsed ? "px-2 space-y-1.5" : "px-2 space-y-1")}>
         <UpdatePill collapsed={collapsed} />
         <FeedbackButton collapsed={collapsed} />
         <ServerStatus compact={collapsed} />

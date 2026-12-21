@@ -109,7 +109,7 @@ export function DictationHistoryPanel() {
                 <li key={h.id} className="group">
                   {/* a heading where a new day starts */}
                   {(i === 0 || dayGroup(d.items[i - 1].at) !== dayGroup(h.at)) && (
-                    <p className={cn("pb-1 text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase", i > 0 ? "pt-4" : "pt-1")}>{dayGroup(h.at)}</p>
+                    <p className={cn("pb-1 text-[12.5px] font-medium text-muted", i > 0 ? "pt-4" : "pt-1")}>{dayGroup(h.at)}</p>
                   )}
                   <div className="flex items-start gap-3 py-3">
                   <div className="min-w-0 flex-1">

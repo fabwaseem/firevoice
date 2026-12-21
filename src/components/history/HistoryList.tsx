@@ -45,7 +45,7 @@ function subtitle(item: HistoryItem): string {
   else if (item.kind === "transcript" && typeof m.words === "number") bits.push(`${m.words} words`);
   if (item.duration) bits.push(fmtTime(item.duration));
   bits.push(relTime(item.created));
-  return bits.join(" · ");
+  return bits.join(", ");
 }
 
 function safeName(s: string) {

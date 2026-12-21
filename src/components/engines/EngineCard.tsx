@@ -35,7 +35,7 @@ function facts(engine: Engine): string {
   else if (engine.design) out.push("Designs voices");
   const langs = engine.languages ?? [];
   if (engine.task !== "sfx" && engine.task !== "tool" && langs.length) out.push(langs.includes("*") ? "Many languages" : `${langs.length} language${langs.length === 1 ? "" : "s"}`);
-  return out.join(" · ");
+  return out.join(", ");
 }
 
 export function EngineCard({ engine }: { engine: Engine }) {
@@ -62,7 +62,7 @@ export function EngineCard({ engine }: { engine: Engine }) {
             <h3 className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{engine.title}</h3>
             {quality && <Badge tone={quality === "Studio" ? "fire" : "neutral"}>{quality}</Badge>}
           </div>
-          {engine.tagline && <p className="mt-1 text-[13px] leading-relaxed text-muted">{engine.tagline}</p>}
+          {engine.tagline && <p className="mt-1 text-[13px] leading-relaxed text-muted">{engine.tagline.charAt(0).toUpperCase() + engine.tagline.slice(1)}</p>}
         </div>
         <StatusBadge engine={engine} />
       </div>
@@ -160,8 +160,8 @@ function StatusBadge({ engine }: { engine: Engine }) {
           <span className="relative inline-flex size-1.5 rounded-full bg-current" />
         </span>
         Loaded
-        {(engine.workers ?? 1) > 1 && ` · ${engine.workers} copies`}
-        {(engine.active_requests ?? 0) > 0 && ` · ${engine.active_requests} busy`}
+        {(engine.workers ?? 1) > 1 && `, ${engine.workers} copies`}
+        {(engine.active_requests ?? 0) > 0 && `, ${engine.active_requests} busy`}
       </Badge>
     );
   }

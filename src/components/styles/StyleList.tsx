@@ -22,8 +22,8 @@ export function StyleList({ styles, selected, onSelect }: { styles: Style[]; sel
 function Group({ title, items, selected, onSelect }: { title: string; items: Style[]; selected: string | null; onSelect: (n: string) => void }) {
   return (
     <section>
-      <h3 className="mb-1.5 px-1 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-        {title} <span className="text-faint">· {items.length}</span>
+      <h3 className="mb-1.5 px-1 text-[12.5px] font-medium text-muted">
+        {title} <span className="ml-1 text-faint tabular">{items.length}</span>
       </h3>
       <ul className="flex flex-col gap-0.5">
         {items.map((s, i) => {

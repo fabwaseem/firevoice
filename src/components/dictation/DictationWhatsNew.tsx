@@ -78,7 +78,7 @@ export function DictationWhatsNew({ open }: { open: (tab: DictationTab) => void 
       <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-fire/10 blur-3xl" aria-hidden />
       <div className="relative flex items-start justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full fire-gradient px-2 py-0.5 text-[10.5px] font-semibold tracking-wide text-white uppercase">
+          <span className="inline-flex items-center gap-1.5 rounded-full fire-gradient px-2 py-0.5 text-[12.5px] font-medium text-white">
             New
           </span>
           <h2 className="mt-2 text-[17px] font-semibold tracking-[-0.01em] text-ink">Dictation does a lot more now</h2>

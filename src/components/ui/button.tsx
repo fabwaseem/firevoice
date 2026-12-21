@@ -14,22 +14,23 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
+  // the one lit control on a screen: ember, with a fine light edge on top
   primary:
-    "fire-gradient text-white shadow-[0_6px_18px_-6px_rgba(255,90,45,0.55)] hover:brightness-105 active:brightness-95 disabled:shadow-none",
+    "fire-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.18)] hover:brightness-[1.06] active:brightness-95 disabled:shadow-none",
   secondary: "bg-ink text-bg hover:opacity-90 active:opacity-80 dark:bg-ink dark:text-bg",
   soft: "bg-fire-soft text-fire hover:bg-[color-mix(in_srgb,var(--fire-soft)_80%,var(--fire)_20%)]",
   ghost: "text-ink-2 hover:bg-surface-3 hover:text-ink active:bg-surface-3",
-  outline: "surface text-ink hover:bg-surface-2 active:bg-surface-3",
+  outline: "border border-line-strong bg-surface text-ink shadow-[var(--edge)] hover:bg-surface-2 active:bg-surface-3",
   danger: "bg-bad-soft text-bad hover:bg-[color-mix(in_srgb,var(--bad-soft)_70%,var(--bad)_30%)]",
 };
 
 const sizes: Record<Size, string> = {
   xs: "h-7 px-2.5 text-xs gap-1.5 rounded-sm",
-  sm: "h-8 px-3 text-[13px] gap-1.5 rounded-[10px]",
+  sm: "h-8 px-3 text-[13px] gap-1.5 rounded-md",
   md: "h-9 px-4 text-sm gap-2 rounded-md",
   lg: "h-11 px-5 text-[15px] gap-2 rounded-lg",
   icon: "h-9 w-9 rounded-md",
-  "icon-sm": "h-8 w-8 rounded-[10px]",
+  "icon-sm": "h-8 w-8 rounded-md",
   "icon-lg": "h-11 w-11 rounded-lg",
 };
 

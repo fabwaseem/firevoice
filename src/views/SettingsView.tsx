@@ -10,8 +10,9 @@ import { SystemSection } from "@/components/settings/SystemSection";
 export function SettingsView() {
   return (
     <div className="page-width fade-up">
-      <PageHeader title="Settings" subtitle="Appearance, starting with your computer, privacy, rendering defaults, this computer's hardware, where FireVoice keeps its files, and the API for your own tools." />
-      <div className="flex flex-col gap-4">
+      <PageHeader title="Settings" subtitle="How FireVoice looks, starts and renders, what it may use of this computer, and where it keeps your files." />
+      {/* a preferences list: each section's name on the left, its controls on the right (globals.css, .settings-list) */}
+      <div className="settings-list flex flex-col gap-4">
         <AppearanceSection />
         <StartupSection />
         <PrivacySection />

@@ -105,7 +105,7 @@ export function OnboardingFrame({
 export function StepHeader({ eyebrow, title, children }: { eyebrow: string; title: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-8 text-center">
-      <div className="mb-2 text-[12px] font-semibold tracking-[0.12em] text-fire uppercase">{eyebrow}</div>
+      <div className="mb-2 text-[12.5px] font-medium text-fire">{eyebrow}</div>
       <h1 className="text-[30px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink">{title}</h1>
       {children && <p className="mx-auto mt-2.5 max-w-[520px] text-[14.5px] leading-relaxed text-muted">{children}</p>}
     </header>

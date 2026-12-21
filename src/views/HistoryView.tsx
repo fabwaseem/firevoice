@@ -198,7 +198,7 @@ function Made({ kind, setKind }: { kind: HistoryKind | "all"; setKind: (k: Histo
         <div className="space-y-4">
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label}>
-              <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase">
+              <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-[12.5px] font-medium text-muted">
                 {g.label}
               </h2>
               <div className="surface divide-y divide-line/60 rounded-xl p-1.5">

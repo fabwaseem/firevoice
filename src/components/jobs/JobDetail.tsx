@@ -45,7 +45,7 @@ function KV({ rows }: { rows: [string, React.ReactNode][] }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <h3 className="mb-2 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</h3>
+      <h3 className="mb-2 text-[12.5px] font-medium text-muted">{title}</h3>
       {children}
     </section>
   );
