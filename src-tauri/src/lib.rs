@@ -113,6 +113,7 @@ pub fn run() {
             dictation::dictation_configure,
             dictation::dictation_toggle,
             dictation::dictation_cancel,
+            dictation::clipboard_text,
             dictation::dictation_mics,
             cloud::cloud_status,
             cloud::cloud_hello,

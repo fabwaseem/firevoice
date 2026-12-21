@@ -1336,6 +1336,13 @@ pub fn dictation_cancel(app: AppHandle) {
     stop(&app, true);
 }
 
+/// The text on the clipboard, for the app's own right-click Paste. The web view's clipboard API asks the person for
+/// permission in a browser-style prompt (naming a localhost address); the app reading it itself does not.
+#[tauri::command(async)]
+pub fn clipboard_text() -> String {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()
+}
+
 /// Does closing the main window only hide it (the hotkey keeps working from the tray)?
 pub fn stays_in_tray(app: &AppHandle) -> bool {
     let st = app.state::<Dictation>();

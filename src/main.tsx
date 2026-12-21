@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { ContextMenu } from "./components/shell/ContextMenu";
 import { applyTheme, useSettings } from "./stores/settings";
 import "./styles/globals.css";
 import { isMac } from "./lib/platform";
@@ -26,6 +27,7 @@ if (modernEnough()) {
   createRoot(root).render(
     <StrictMode>
       <App />
+      <ContextMenu />
     </StrictMode>,
   );
 } else {
