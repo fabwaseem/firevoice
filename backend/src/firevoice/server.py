@@ -1830,6 +1830,21 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         data = await file.read()
         return await run_in_threadpool(svc.project_import, data)
 
+    @app.post("/api/v1/documents/read", dependencies=deps, tags=["projects"])
+    async def document_read(request: Request, file: UploadFile = File(...)):
+        """The text of an EPUB, PDF, Word (.docx), HTML, Markdown or text file as a project script: "# Title" lines start
+        chapters, blank lines split paragraphs. Nothing is saved; create the project with POST /api/v1/projects."""
+        import asyncio
+        from .documents import MAX_FILE, read_document
+        data = await file.read(MAX_FILE + 1)
+        cancel = threading.Event()
+        task = asyncio.ensure_future(run_in_threadpool(lambda: read_document(data, file.filename or "", cancel)))
+        while not task.done():
+            done, _ = await asyncio.wait({task}, timeout=0.5)
+            if not done and await request.is_disconnected():
+                cancel.set()
+        return task.result()
+
     @app.get("/api/v1/projects/{pid}", dependencies=deps, tags=["projects"])
     def project_get(pid: str):
         """Chapters, paragraphs with their status (draft, rendered, stale, locked) and render, counts and durations."""

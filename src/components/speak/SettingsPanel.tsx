@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStudio } from "@/stores/studio";
 import { AUDIO_FORMATS, useSettings } from "@/stores/settings";
 import { Badge, Button, Label, LabeledSlider, Select, Switch, Textarea, Tooltip } from "@/components/ui";
-import { useNavigate } from "react-router";
+import { InstallHere } from "@/components/engines/InstallPanel";
 import { speedLabel } from "@/lib/engine-speed";
 import { cn, langName } from "@/lib/utils";
 import { ParamControl } from "./ParamControl";
@@ -53,7 +53,6 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
       leadMs: x.leadMs, tailMs: x.tailMs, set: x.set, resetParams: x.resetParams,
     })),
   );
-  const navigate = useNavigate();
   const showAdvanced = useSettings((x) => x.showAdvanced);
   const styleEngine = engines.find((e) => e.name === STYLE_ENGINE);
   const format = useSettings((x) => x.format);
@@ -114,9 +113,9 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
                 Choose it as the engine and a style picker appears above the script.
               </p>
               {styleEngine && (
-                <Button size="sm" variant="outline" disabled={disabled} onClick={() => (styleEngine.ready ? s.set({ engine: STYLE_ENGINE }) : navigate("/engines"))}>
-                  {styleEngine.ready ? "Use" : "Install"} {styleEngine.title}
-                </Button>
+                styleEngine.ready
+                  ? <Button size="sm" variant="outline" disabled={disabled} onClick={() => s.set({ engine: STYLE_ENGINE })}>Use {styleEngine.title}</Button>
+                  : <InstallHere engine={styleEngine} />
               )}
             </div>
           </div>

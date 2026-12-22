@@ -471,7 +471,20 @@ export interface RenderChunk {
   locked: boolean;
   flagged: boolean;
 }
+/** A document read as a project script ("# Title" lines start chapters, blank lines split paragraphs). */
+export interface DocumentScript {
+  title: string;
+  author: string;
+  format: string;
+  text: string;
+  chapters: number;
+  words: number;
+  notes: string[];
+}
+
 export interface KeptRender {
+  /** what was asked for: the script and every setting */
+  request?: Partial<TTSRequest>;
   id: string;
   created: number;
   title: string;

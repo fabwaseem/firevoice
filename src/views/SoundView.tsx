@@ -1,4 +1,3 @@
-import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dices, Music, PenLine, Sparkles, Square, Timer, Waves } from "@/components/icons";
 import { toast } from "sonner";
@@ -6,6 +5,7 @@ import { api } from "@/lib/api/client";
 import { errMessage, useEngines } from "@/lib/api/hooks";
 import { usePlayer } from "@/stores/player";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { InstallHere } from "@/components/engines/InstallPanel";
 import { RecentHistory } from "@/components/history/HistoryList";
 import { Badge, Button, Card, Label, Segmented } from "@/components/ui";
 import { useSessionState } from "@/stores/session";
@@ -22,7 +22,6 @@ const IDEAS: Record<Kind, string[]> = {
 
 /** Sound effects, ambience and music from a description (Crackle, Bonfire). Everything made is kept in History. */
 export function SoundView() {
-  const navigate = useNavigate();
   const engines = useEngines("sfx");
   const [kind, setKind] = useSessionState<Kind>("sound.kind", "sfx");
   const [prompt, setPrompt] = useSessionState("sound.prompt", IDEAS.sfx[0]);
@@ -79,13 +78,9 @@ export function SoundView() {
           </p>
         )}
         {engine && !engine.ready && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-[13px] text-muted">
-            <span>
-              <span className="font-medium text-ink">{engine.title} is not installed yet.</span> It is a one-time download of about 3 GB.
-            </span>
-            <Button size="sm" variant="outline" onClick={() => navigate("/engines")}>
-              Install from Engines
-            </Button>
+          <div className="mt-3 rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] text-muted">
+            <span className="font-medium text-ink">{engine.title} is not installed yet.</span> It downloads once, then works offline.
+            <InstallHere engine={engine} />
           </div>
         )}
         <div className="mt-4">
@@ -117,7 +112,7 @@ export function SoundView() {
             <Label htmlFor="snd-seed" hint="optional" icon={<Dices />}>Seed</Label>
             <input id="snd-seed" inputMode="numeric" placeholder="New each time" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ""))} className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-fire" />
           </div>
-          {/* when the engine is missing, the notice at the top of the card says so and links to Engines */}
+          {/* when the engine is missing, the notice at the top of the card says so and installs it */}
           <Button variant="primary" leading={<Sparkles className="size-4" />} loading={busy} disabled={!engine?.ready} onClick={make}>
             Make it
           </Button>

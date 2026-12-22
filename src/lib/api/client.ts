@@ -1,6 +1,6 @@
 import { useSettings } from "@/stores/settings";
 import type { DictationAssistant, DictationHistory, DictationReplacement, DictationSnippet, DictationVocabulary, HistoryItem, HistoryKind, Stats, WakeTeaching } from "./types";
-import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueMix, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSResult, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
+import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueMix, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, DocumentScript, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSResult, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
 import { rememberEngineNames } from "@/lib/engineNames";
 import { saveBlob } from "@/lib/audio";
 import { DEFAULT_SERVER, normaliseServerUrl } from "@/stores/settings";
@@ -420,6 +420,12 @@ export const api = {
     if (!res.ok) throw await parseError(res);
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "project.fvproject.zip";
     return { blob: await res.blob(), name };
+  },
+  /** The text of an EPUB, PDF, Word, HTML, Markdown or text file as a project script. Nothing is saved. */
+  readDocument: (file: File, signal?: AbortSignal) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<DocumentScript>("/api/v1/documents/read", { method: "POST", body: fd, signal, timeoutMs: 10 * 60_000 });
   },
   importProject: (file: File) => {
     const fd = new FormData();

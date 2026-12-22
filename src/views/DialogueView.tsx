@@ -32,7 +32,7 @@ export function DialogueView() {
   const styles = useStyles();
   const studioEngine = useStudio((s) => s.engine);
   const qc = useQueryClient();
-  const [script, setScript] = useState(() => localStorage.getItem("firevoice.dialogue") || EXAMPLE);   // a ready example on first visit
+  const [script, setScript] = useSessionState("dialogue.script", () => localStorage.getItem("firevoice.dialogue") || EXAMPLE);   // a ready example on first visit
   const [speakers, setSpeakers] = useSessionState<string[]>("dialogue.speakers", []);
   const [cast, setCast] = useSessionState<Cast>("dialogue.cast", {});
   const [turnsCount, setTurnsCount] = useSessionState("dialogue.turnsCount", 0);
