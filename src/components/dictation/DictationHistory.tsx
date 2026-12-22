@@ -27,6 +27,14 @@ export function DictationHistoryPanel() {
   const hist = useQuery({ queryKey: [...HISTORY_KEY, query, limit], queryFn: () => api.dictationHistory(query, limit), placeholderData: keepPreviousData });
   const refresh = () => qc.invalidateQueries({ queryKey: HISTORY_KEY });
   const del = useMutation({ mutationFn: api.deleteDictation, onSuccess: () => void refresh(), onError: (e) => toast.error(errMessage(e)) });
+  // removed from the list at once, deleted a few seconds later unless it is undone
+  const [hidden, setHidden] = useState<ReadonlySet<DictationHistoryItem["id"]>>(new Set());
+  const remove = (id: DictationHistoryItem["id"]) => {
+    const show = () => setHidden((s) => new Set([...s].filter((x) => x !== id)));
+    setHidden((s) => new Set(s).add(id));
+    const timer = setTimeout(() => del.mutate(id, { onError: show }), 6000);
+    toast("Dictation removed", { duration: 6000, action: { label: "Undo", onClick: () => { clearTimeout(timer); show(); } } });
+  };
   const clear = useMutation({
     mutationFn: api.clearDictationHistory,
     onSuccess: () => {
@@ -60,6 +68,7 @@ export function DictationHistoryPanel() {
   };
 
   const d = hist.data;
+  const items = d?.items.filter((h) => !hidden.has(h.id)) ?? [];
   const wpm = d && d.seconds > 5 ? Math.round(d.words / (d.seconds / 60)) : null;
   const saved = d ? Math.max(0, d.words / 40 - d.seconds / 60) : 0; // the same words typed at 40 a minute
 
@@ -101,7 +110,7 @@ export function DictationHistoryPanel() {
             <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
           ) : hist.isError && !d ? (
             <InlineError what="your dictations" retry={() => void hist.refetch()} />
-          ) : d && d.items.length === 0 ? (
+          ) : d && items.length === 0 ? (
             <EmptyState
               icon={<Mic />}
               title={query ? "Nothing matches" : "Nothing dictated yet"}
@@ -109,10 +118,10 @@ export function DictationHistoryPanel() {
             />
           ) : (
             <ul className="divide-y divide-line">
-              {d?.items.map((h, i) => (
+              {items.map((h, i) => (
                 <li key={h.id} className="group">
                   {/* a heading where a new day starts */}
-                  {(i === 0 || dayGroup(d.items[i - 1].at) !== dayGroup(h.at)) && (
+                  {(i === 0 || dayGroup(items[i - 1].at) !== dayGroup(h.at)) && (
                     <p className={cn("pb-1 text-[12.5px] font-medium text-muted", i > 0 ? "pt-4" : "pt-1")}>{dayGroup(h.at)}</p>
                   )}
                   <div className="flex items-start gap-3 py-3">
@@ -148,7 +157,7 @@ export function DictationHistoryPanel() {
                       </button>
                     </Tooltip>
                     <Tooltip content="Remove">
-                      <button type="button" aria-label="Remove this dictation" onClick={() => del.mutate(h.id)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-bad-soft hover:text-bad">
+                      <button type="button" aria-label="Remove this dictation" onClick={() => remove(h.id)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-bad-soft hover:text-bad">
                         <Trash2 className="size-4" />
                       </button>
                     </Tooltip>

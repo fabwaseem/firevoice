@@ -10,6 +10,7 @@ import { setSession } from "@/stores/session";
 import { Badge, Button, Card, Tooltip } from "@/components/ui";
 import { InstallPanel } from "./InstallPanel";
 import { ParamSchema } from "./ParamSchema";
+import { speedLabel } from "@/lib/engine-speed";
 
 type Use = { label: string; to: string; icon: ComponentType<{ className?: string }>; speak?: boolean };
 
@@ -28,7 +29,8 @@ function facts(engine: Engine): string {
   const t = engine.tier;
   if (t && t.quality !== "-") {
     if (t.size) out.push(`Size ${t.size}`);
-    if (t.speed) out.push(t.speed);
+    const speed = speedLabel(engine);
+    if (speed) out.push(speed);
   }
   if (engine.clone && engine.design) out.push("Clones and designs voices");
   else if (engine.clone) out.push("Clones voices");

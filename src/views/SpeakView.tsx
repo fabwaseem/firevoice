@@ -17,6 +17,7 @@ import { ReadAlong } from "@/components/speak/ReadAlong";
 import { useRender } from "@/components/speak/useRender";
 import { TakesPanel, SubtitleButtons } from "@/components/speak/TakesPanel";
 import { cn, fmtDuration, truncate } from "@/lib/utils";
+import { engineRtf } from "@/lib/engine-speed";
 
 export function SpeakView() {
   // Only what this view shows; the full request is read from the store when a render starts.
@@ -112,7 +113,7 @@ export function SpeakView() {
     <div className="page-width">
       <PageHeader
         title="Speak"
-        subtitle="Write a script, pick a voice, and render it on your GPU."
+        subtitle="Write a script, pick a voice, and render it on this computer."
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -165,7 +166,7 @@ export function SpeakView() {
                 phase={state.phase}
                 startedAt={state.startedAt}
                 words={wordCount}
-                rtf={engine?.speed_rtf ?? engine?.tier?.rtf ?? null}
+                rtf={engineRtf(engine)}
                 error={state.error}
                 engineLoaded={!!engine?.loaded}
               />

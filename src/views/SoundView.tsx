@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Dices, Music, PenLine, Sparkles, Timer, Waves } from "@/components/icons";
+import { Dices, Music, PenLine, Sparkles, Square, Timer, Waves } from "@/components/icons";
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errMessage, useEngines } from "@/lib/api/hooks";
@@ -11,6 +11,9 @@ import { Badge, Button, Card, Label, Segmented } from "@/components/ui";
 import { useSessionState } from "@/stores/session";
 
 type Kind = "sfx" | "music";
+
+// outside the component: a render keeps going on other pages, and Stop must still reach it on return
+let running: AbortController | null = null;
 
 const IDEAS: Record<Kind, string[]> = {
   sfx: ["ocean waves crashing on a beach", "a wooden door creaking open slowly", "a campfire crackling at night, crickets", "a thunderstorm with heavy rain", "footsteps on a stone floor"],
@@ -34,14 +37,15 @@ export function SoundView() {
   const make = async () => {
     if (!prompt.trim()) return toast.error("Describe the sound first");
     setBusy(true);
+    const ctrl = (running = new AbortController());
     try {
-      const r = await api.sound({ prompt: prompt.trim(), kind, duration: seconds, seed: seed ? Number(seed) : undefined });
+      const r = await api.sound({ prompt: prompt.trim(), kind, duration: seconds, seed: seed ? Number(seed) : undefined }, ctrl.signal);
       // play it from History, where it is kept (the response itself is only needed when nothing was saved)
       const src = r.historyId ? api.historyAudioUrl({ id: r.historyId }) : URL.createObjectURL(r.blob);
       load({ id: r.historyId ? `history:${r.historyId}:audio` : `sound-${Date.now()}`, title: prompt.trim(), subtitle: kind === "music" ? "Music" : "Sound effect", src, href: "/sound" });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!ctrl.signal.aborted) toast.error(errMessage(e));
     } finally {
       setBusy(false);
     }
@@ -104,7 +108,7 @@ export function SoundView() {
             ))}
           </div>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_160px_auto_auto] sm:items-end">
           <div>
             <Label htmlFor="snd-len" hint={seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")} min` : `${seconds}s`} icon={<Timer />}>Length</Label>
             <input id="snd-len" type="range" min={1} max={kind === "music" ? 180 : 30} step={kind === "music" ? 1 : 0.5} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="w-full accent-[var(--fire)]" />
@@ -117,6 +121,7 @@ export function SoundView() {
           <Button variant="primary" leading={<Sparkles className="size-4" />} loading={busy} disabled={!engine?.ready} onClick={make}>
             Make it
           </Button>
+          {busy && <Button variant="outline" leading={<Square className="size-4" />} onClick={() => running?.abort()}>Stop</Button>}
         </div>
       </Card>
 

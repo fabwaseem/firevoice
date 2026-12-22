@@ -142,8 +142,9 @@ export const api = {
     rememberEngineNames(Object.fromEntries(list.map((e) => [e.name, e.title])));
     return list;
   },
-  sound: async (body: { prompt: string; kind: "sfx" | "music"; duration: number; seed?: number; format?: string }) => {
+  sound: async (body: { prompt: string; kind: "sfx" | "music"; duration: number; seed?: number; format?: string }, signal?: AbortSignal) => {
     const res = await fetch(url("/api/v1/sound"), {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: json({ format: "mp3", ...body }),
@@ -342,12 +343,12 @@ export const api = {
   // ---- dialogue
   dialogueParse: (script: string, cast?: Record<string, unknown>) => request<DialogueParse>("/api/v1/dialogue/parse", { method: "POST", body: json({ script, cast }) }),
   /** The mix as a Blob, fetched as bytes (see resultBlob), with the turns and words. */
-  dialogue: async (body: Record<string, unknown>): Promise<DialogueMix> => {
-    const { audio_url, ...r } = await request<DialogueResult>("/api/v1/dialogue", { method: "POST", body: json({ ...body, response: "ref" }) });
-    return { ...r, blob: await resultBlob(audio_url) };
+  dialogue: async (body: Record<string, unknown>, signal?: AbortSignal): Promise<DialogueMix> => {
+    const { audio_url, ...r } = await request<DialogueResult>("/api/v1/dialogue", { method: "POST", body: json({ ...body, response: "ref" }), signal });
+    return { ...r, blob: await resultBlob(audio_url, signal) };
   },
-  dialogueZip: async (body: Record<string, unknown>) => {
-    const res = await fetch(url("/api/v1/dialogue"), { method: "POST", body: json({ ...body, response: "zip" }), headers: { "Content-Type": "application/json", ...authHeaders() } });
+  dialogueZip: async (body: Record<string, unknown>, signal?: AbortSignal) => {
+    const res = await fetch(url("/api/v1/dialogue"), { signal, method: "POST", body: json({ ...body, response: "zip" }), headers: { "Content-Type": "application/json", ...authHeaders() } });
     if (!res.ok) throw await parseError(res);
     return res.blob();
   },

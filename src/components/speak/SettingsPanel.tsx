@@ -5,6 +5,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useStudio } from "@/stores/studio";
 import { AUDIO_FORMATS, useSettings } from "@/stores/settings";
 import { Badge, Button, Label, LabeledSlider, Select, Switch, Textarea, Tooltip } from "@/components/ui";
+import { useNavigate } from "react-router";
+import { speedLabel } from "@/lib/engine-speed";
 import { cn, langName } from "@/lib/utils";
 import { ParamControl } from "./ParamControl";
 import { actsStyles, STYLE_ENGINE } from "@/lib/styles";
@@ -51,6 +53,7 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
       leadMs: x.leadMs, tailMs: x.tailMs, set: x.set, resetParams: x.resetParams,
     })),
   );
+  const navigate = useNavigate();
   const showAdvanced = useSettings((x) => x.showAdvanced);
   const styleEngine = engines.find((e) => e.name === STYLE_ENGINE);
   const format = useSettings((x) => x.format);
@@ -59,7 +62,7 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
   const engineOptions = engines.map((e) => ({
     value: e.name,
     label: e.title,
-    description: [e.tier && e.tier.quality !== "-" ? `${e.tier.quality}, size ${e.tier.size}, ${e.tier.speed}` : null,
+    description: [e.tier && e.tier.quality !== "-" ? `${e.tier.quality}, size ${e.tier.size}, ${speedLabel(e)}` : null,
       e.ready ? (e.loaded ? "Loaded" : null) : "Not installed"].filter(Boolean).join(", "),
     disabled: !e.ready,
     group: e.ready ? "Installed" : "Not installed",
@@ -74,7 +77,7 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
           <p className="-mt-2 text-[12px] leading-snug text-muted">
             {engine.tagline.charAt(0).toUpperCase() + engine.tagline.slice(1)}
             {engine.tier && engine.tier.quality !== "-" && (
-              <span className="mt-2 flex flex-wrap gap-1.5">{[engine.tier.quality, `Size ${engine.tier.size}`, engine.tier.speed].map((t) => <Badge key={t}>{t}</Badge>)}</span>
+              <span className="mt-2 flex flex-wrap gap-1.5">{[engine.tier.quality, `Size ${engine.tier.size}`, speedLabel(engine)].map((t) => <Badge key={t}>{t}</Badge>)}</span>
             )}
           </p>
         )}
@@ -111,8 +114,8 @@ export function SettingsPanel({ engines, engine, style, disabled }: { engines: E
                 Choose it as the engine and a style picker appears above the script.
               </p>
               {styleEngine && (
-                <Button size="sm" variant="outline" disabled={disabled} onClick={() => s.set({ engine: STYLE_ENGINE })}>
-                  Use {styleEngine.title}
+                <Button size="sm" variant="outline" disabled={disabled} onClick={() => (styleEngine.ready ? s.set({ engine: STYLE_ENGINE }) : navigate("/engines"))}>
+                  {styleEngine.ready ? "Use" : "Install"} {styleEngine.title}
                 </Button>
               )}
             </div>

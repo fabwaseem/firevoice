@@ -10,6 +10,7 @@ import { cn, fmtBytes, langName } from "@/lib/utils";
 import { AudioPlayer, Button, Chip, Dialog, Input, Label, NativeSelect, Segmented, Select, Textarea } from "@/components/ui";
 import { RecordPanel } from "./RecordPanel";
 import { DESIGN_EXAMPLES, GENDERS } from "./helpers";
+import { speedLabel } from "@/lib/engine-speed";
 
 const LANGS = ["en", "ur", "hi", "ar", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "ru", "tr"];
 export type NewVoiceMode = "upload" | "record" | "design";
@@ -334,7 +335,7 @@ export function NewVoiceDialog({
                       <Select
                         value={engineValue}
                         onChange={setEngine}
-                        options={designEngines.map((e) => ({ value: e.name, label: e.title, description: [e.tier?.quality, e.tier?.speed].filter(Boolean).join(", ") }))}
+                        options={designEngines.map((e) => ({ value: e.name, label: e.title, description: [e.tier?.quality, speedLabel(e)].filter(Boolean).join(", ") }))}
                         ariaLabel="Design engine"
                       />
                     ) : (
