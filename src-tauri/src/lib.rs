@@ -11,7 +11,40 @@ mod updater;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WindowEvent};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+
+/// Whether something is being made (the window says so), and when closing was last answered with a question.
+#[derive(Default)]
+struct Work(Mutex<(bool, Option<Instant>)>);
+
+impl Work {
+    fn set(&self, working: bool) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = (working, None);
+    }
+
+    /// Ask before closing? A second close, once there was time to read the question, always goes through: a window that
+    /// stopped answering can still be closed. A double click on the close button counts once.
+    fn ask(&self, now: Instant) -> bool {
+        let mut w = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !w.0 || w.1.is_some_and(|t| now.duration_since(t) > Duration::from_secs(2)) {
+            return false;
+        }
+        w.1.get_or_insert(now);
+        true
+    }
+}
+
+#[tauri::command]
+fn window_working(working: bool, work: tauri::State<Work>) {
+    work.set(working);
+}
+
+#[tauri::command]
+fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
 
 /// Bring the main window back (from the tray, or from behind other windows).
 fn show_main(app: &AppHandle) {
@@ -89,12 +122,15 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(Work::default())
         .manage(backend::Backend::default())
         .manage(updater::Updates::default())
         .manage(dictation::Dictation::default())
         .manage(cloud::Cloud::default())
         .manage(cloud::Login::default())
         .invoke_handler(tauri::generate_handler![
+            window_working,
+            app_quit,
             autostart::autostart_status,
             autostart::autostart_set,
             backend::backend_info,
@@ -139,6 +175,11 @@ pub fn run() {
                 if window.label() == "main" && (cfg!(target_os = "macos") || dictation::stays_in_tray(window.app_handle())) {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == "main" && window.state::<Work>().ask(Instant::now()) {
+                    // closing ends the app and its engine: ask first while something is being made (CloseGuard.tsx)
+                    api.prevent_close();
+                    show_main(window.app_handle());
+                    let _ = window.emit("close-asked", ());
                 }
             }
         })
@@ -183,4 +224,21 @@ pub fn run() {
             backend::stop(&handle.state::<backend::Backend>());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_asks_once_while_working() {
+        let (w, t) = (Work::default(), Instant::now());
+        assert!(!w.ask(t), "idle: just close");
+        w.set(true);
+        assert!(w.ask(t));
+        assert!(w.ask(t + Duration::from_millis(300)), "a double click is one click");
+        assert!(!w.ask(t + Duration::from_secs(5)), "asked before: let it close");
+        w.set(false);
+        assert!(!w.ask(t));
+    }
 }

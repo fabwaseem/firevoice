@@ -6,6 +6,7 @@ import { api } from "@/lib/api/client";
 import { errMessage, useEngines } from "@/lib/api/hooks";
 import { saveBlob } from "@/lib/audio";
 import { AudioPlayer, Button, radioKeys } from "@/components/ui";
+import { InstallHere } from "@/components/engines/InstallPanel";
 import { cn } from "@/lib/utils";
 import { useReleaseOnReplace, useSessionState } from "@/stores/session";
 import { DropZone, ResultEmpty, ResultHeader, Step, ToolWorkspace, Working } from "./ToolLayout";
@@ -99,10 +100,11 @@ export function SeparateTool() {
           {missing && (
             <div className="flex items-start gap-2.5 rounded-xl bg-warn-soft px-3.5 py-3 text-[12.5px] text-warn">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>
+              <div className="min-w-0 flex-1">
                 This tool needs the {engine?.title ?? "Crucible"} engine.{" "}
-                <Link to="/engines" className="font-semibold underline-offset-2 hover:underline">Install it from Engines</Link>
-              </span>
+                {!engine && <Link to="/engines" className="font-semibold underline-offset-2 hover:underline">Install it from Engines</Link>}
+                {engine && <InstallHere engine={engine} />}
+              </div>
             </div>
           )}
           <Button variant="primary" size="md" className="w-full" leading={<Layers className="size-4" />} disabled={!file || missing} loading={busy} onClick={run}>

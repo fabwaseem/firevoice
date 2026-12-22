@@ -55,4 +55,4 @@ spotlight: boolean,
 /**
  * more start options for the server, passed on as they are (the writing assistant: "polish", "styles")
  */
-extra: Record<string, unknown>, server: string, token: string, };
+extra: Record<string, unknown>, server: string, };

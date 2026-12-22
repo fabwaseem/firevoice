@@ -167,6 +167,8 @@ interface LiveStore {
   tentative: string;
   /** why the hotkey could not be registered, if it could not */
   hotkeyError: string | null;
+  /** a key combination that is free, to offer instead */
+  hotkeyFree: string | null;
   set: (patch: Partial<Omit<LiveStore, "set">>) => void;
 }
 
@@ -176,5 +178,6 @@ export const useDictationLive = create<LiveStore>()((set) => ({
   text: "",
   tentative: "",
   hotkeyError: null,
+  hotkeyFree: null,
   set: (patch) => set(patch),
 }));

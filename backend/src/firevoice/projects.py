@@ -39,10 +39,16 @@ def _id() -> str:
     return uuid.uuid4().hex[:10]
 
 
+_NUMBER = (r"(?:\d{1,4}|[IVXLC]{1,7}|(?:twenty|thirty|forty|fifty)?[ -]?(?:one|two|three|four|five|six|seven|eight|nine)|ten|eleven|twelve|"
+           r"(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty)")
+# "Chapter 3", "CHAPTER III: The Storm", "Part Two"; not a sentence such as "Part of me wanted to go." or "Part I liked it."
+_CHAPTER = re.compile(rf"^\s*(?P<ch>(?:chapter|part)\s+{_NUMBER}(?:\s*[.:\u2013\u2014-]\s*.*|\s+.*[^.!?,;\s]|))\s*$", re.IGNORECASE)
+
+
 def parse_text(text: str) -> list[dict]:
     """Chapters from a heading line ("# Title", "Chapter 3", "CHAPTER III: The Storm"); paragraphs from blank lines.
     Text before the first heading becomes an untitled first chapter."""
-    head = re.compile(r"^\s*(?:#{1,3}\s+(?P<md>.+)|(?P<ch>(?:chapter|part)\s+[\w.-]+.*))\s*$", re.IGNORECASE)
+    head = re.compile(r"^\s*#{1,3}\s+(?P<md>.+?)\s*$")
     chapters: list[dict] = []
     cur: Optional[dict] = None
     buf: list[str] = []
@@ -61,10 +67,10 @@ def parse_text(text: str) -> list[dict]:
         nonlocal cur
         cur = c
     for line in (text or "").replace("\r\n", "\n").split("\n"):
-        m = head.match(line)
+        m = head.match(line) or (_CHAPTER.match(line) if line.lstrip()[:1] in ("C", "P") else None)
         if m and len(line.strip()) <= 120:
             flush()
-            title = (m.group("md") or m.group("ch") or "").strip()
+            title = m.group(1).strip()
             chapters.append({"id": _id(), "title": title, "paragraphs": []})
             _set_cur(chapters[-1])
         elif not line.strip():

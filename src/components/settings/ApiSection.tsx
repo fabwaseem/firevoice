@@ -15,15 +15,14 @@ const TABS: { value: Example; label: string }[] = [
   { value: "javascript", label: "JavaScript" },
 ];
 
-/** What to send with every request when the server asks for a token, per language. */
-function examples(base: string, token: string | null): Record<Example, string> {
-  const t = token ?? "";
+/** A first request, ready to run, per language. */
+function examples(base: string): Record<Example, string> {
   return {
     agent: [
       "You can make speech, clone voices and transcribe audio with FireVoice, a text-to-speech app running on this computer.",
       "",
       `Base URL: ${base}`,
-      token ? `Auth: send the header "Authorization: Bearer ${t}" with every request.` : "Auth: none needed.",
+      "Auth: none needed.",
       `Full reference (OpenAPI): ${base}/openapi.json. Read it before using a route that is not listed here.`,
       `The same reference as a page for people (Swagger): ${base}/docs`,
       "",
@@ -49,7 +48,6 @@ function examples(base: string, token: string | null): Record<Example, string> {
     ].join("\n"),
     curl: [
       `curl -X POST ${base}/api/v1/tts \\`,
-      ...(token ? [`  -H "Authorization: Bearer ${t}" \\`] : []),
       '  -H "Content-Type: application/json" \\',
       `  -d '{"text": "Hello from FireVoice.", "voice": "default", "style": "conversational", "format": "mp3"}' \\`,
       "  -o hello.mp3",
@@ -59,7 +57,6 @@ function examples(base: string, token: string | null): Record<Example, string> {
       "",
       "r = requests.post(",
       `    "${base}/api/v1/tts",`,
-      ...(token ? [`    headers={"Authorization": "Bearer ${t}"},`] : []),
       '    json={"text": "Hello from FireVoice.", "voice": "default", "style": "conversational", "format": "mp3"},',
       ")",
       "r.raise_for_status()",
@@ -68,7 +65,7 @@ function examples(base: string, token: string | null): Record<Example, string> {
     javascript: [
       `const r = await fetch("${base}/api/v1/tts", {`,
       '  method: "POST",',
-      `  headers: { "Content-Type": "application/json"${token ? `, Authorization: "Bearer ${t}"` : ""} },`,
+      '  headers: { "Content-Type": "application/json" },',
       '  body: JSON.stringify({ text: "Hello from FireVoice.", voice: "default", style: "conversational", format: "mp3" }),',
       "});",
       "if (!r.ok) throw new Error((await r.json()).error.message);",
@@ -77,7 +74,7 @@ function examples(base: string, token: string | null): Record<Example, string> {
   };
 }
 
-function CopyButton({ text, what, label }: { text: string; what: string; label?: string }) {
+export function CopyButton({ text, what, label }: { text: string; what: string; label?: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
@@ -96,8 +93,8 @@ function CopyButton({ text, what, label }: { text: string; what: string; label?:
   );
 }
 
-/** One line; `copy` names what the copy button copies, `secret` is copied in place of the (shortened) value shown. */
-function Row({ label, value, copy, secret }: { label: string; value: string; copy?: string; secret?: string }) {
+/** One line; `copy` names what the copy button copies. */
+function Row({ label, value, copy }: { label: string; value: string; copy?: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2 text-[13px]">
       <dt className="shrink-0 text-muted">{label}</dt>
@@ -105,7 +102,7 @@ function Row({ label, value, copy, secret }: { label: string; value: string; cop
         <span className="truncate font-mono text-[12.5px] text-ink-2" title={value}>
           {value}
         </span>
-        {copy && <CopyButton text={secret ?? value} what={copy} />}
+        {copy && <CopyButton text={value} what={copy} />}
       </dd>
     </div>
   );
@@ -114,12 +111,10 @@ function Row({ label, value, copy, secret }: { label: string; value: string; cop
 /** Settings > API: everything another program or an AI agent needs to use FireVoice on this computer. */
 export function ApiSection() {
   const base = useSettings((s) => s.serverUrl);
-  const token = useSettings((s) => s.token);
   const health = useHealth();
   const [tab, setTab] = useState<Example>("agent");
   const online = health.isSuccess;
-  const needsToken = !!health.data?.auth;
-  const text = examples(base, needsToken ? token || "YOUR_TOKEN" : null)[tab];
+  const text = examples(base)[tab];
 
   return (
     <Card>
@@ -132,12 +127,7 @@ export function ApiSection() {
         <dl className="divide-y divide-line">
           <Row label="Address" value={base} copy="Address" />
           <Row label="Reference for agents (OpenAPI)" value={`${base}/openapi.json`} copy="Reference link" />
-          {online && needsToken && token ? (
-            // the line shows the key's start and copies all of it (the examples below carry it whole, ready to run)
-            <Row label="Token (send as Authorization: Bearer)" value={`${token.slice(0, 8)}…`} copy="Token" secret={token} />
-          ) : (
-            <Row label="Token" value={!online ? "Start FireVoice's voice engine to see this" : needsToken ? "Required: send Authorization: Bearer <token>" : "Not needed on this computer"} />
-          )}
+          <Row label="Key" value="Not needed on this computer" />
           {health.data?.api_version != null && <Row label="API version" value={`${health.data.api_version} (FireVoice ${health.data.version})`} />}
         </dl>
 

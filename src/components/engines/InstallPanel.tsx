@@ -20,6 +20,11 @@ const STEP_LABEL: Record<string, string> = {
 const stepLabel = (step: string) => STEP_LABEL[step] ?? "Finishing touches";
 
 
+/** The install button, its progress and its errors, for a page that needs an engine: no trip to Engines and back. */
+export function InstallHere({ engine }: { engine: Engine }) {
+  return <InstallPanel engine={engine} removeOpen={false} setRemoveOpen={() => undefined} />;
+}
+
 /** Install, follow and remove an engine from its card. The backend does the work as an `install` job; this only
  * starts it and shows the job's progress (the jobs event feed keeps that job's cache fresh). */
 export function InstallPanel({ engine, removeOpen, setRemoveOpen }: { engine: Engine; removeOpen: boolean; setRemoveOpen: (v: boolean) => void }) {

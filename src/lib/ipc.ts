@@ -52,6 +52,8 @@ export interface ShellEvents {
   /** the microphone's loudness, 0..1, a few times a second while listening */
   "dictation-level": number;
   spotlight: SpotlightPosition;
+  /** the window was asked to close while something is being made */
+  "close-asked": null;
 }
 
 /** Listen to a shell event; resolves to a function that stops listening. */

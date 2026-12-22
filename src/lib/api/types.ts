@@ -165,6 +165,8 @@ export interface SetupReport {
   vram_gb: number | null;
   hardware: Hardware;
   library: VoiceLibraryStatus;
+  /** what finishing the first setup still adds to the disk, in GB (10^9 bytes) */
+  setup_disk?: { runtime: number; engine: number; speech: number; voices: number; total: number };
   recommended: EnginePick;
   alternatives: EnginePick[];
   ffmpeg: string | null;
@@ -471,7 +473,20 @@ export interface RenderChunk {
   locked: boolean;
   flagged: boolean;
 }
+/** A document read as a project script ("# Title" lines start chapters, blank lines split paragraphs). */
+export interface DocumentScript {
+  title: string;
+  author: string;
+  format: string;
+  text: string;
+  chapters: number;
+  words: number;
+  notes: string[];
+}
+
 export interface KeptRender {
+  /** what was asked for: the script and every setting */
+  request?: Partial<TTSRequest>;
   id: string;
   created: number;
   title: string;
@@ -551,7 +566,7 @@ export interface STTResult {
   segments?: { start: number; end: number; text: string; speaker?: string }[];
 }
 
-export type JobKind = "tts" | "batch" | "design" | "previews" | "project" | "style_refs" | "dialogue" | "install" | "dub" | "voices";
+export type JobKind = "tts" | "batch" | "design" | "previews" | "project" | "style_refs" | "dialogue" | "install" | "dub" | "voices" | "writer" | "fast_speech";
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface Job {
@@ -769,6 +784,24 @@ export interface DictationHistory {
   total: number;
   words: number;
   seconds: number;
+}
+
+/** What an AI assistant has to run to use FireVoice (an MCP server on standard input and output). */
+export interface ConnectCommand {
+  command: string;
+  args: string[];
+  /** false: the server was started by hand with a key, so the assistant needs it as FIREVOICE_API_KEY */
+  ready: boolean;
+}
+
+/** The optional faster model for English dictation (without an NVIDIA card). */
+export interface FastSpeech {
+  name: string;
+  installed: boolean;
+  size_gb: number;
+  /** it helps on this computer; otherwise suits_reason says why not */
+  suits: boolean;
+  suits_reason: string;
 }
 
 /** Dictation's writing assistant (a small writing model on this computer). */

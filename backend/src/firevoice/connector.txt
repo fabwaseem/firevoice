@@ -1,0 +1,551 @@
+"""FireVoice for AI assistants: an MCP server on standard input and output.
+
+An assistant (Claude, Cursor, Codex...) starts this script; it passes what the assistant asks for on to the FireVoice app
+running on this computer. FireVoice writes the script itself (see connect.py) and replaces it when it is updated.
+
+It uses only Python's standard library and nothing of FireVoice's own environment, so an assistant that keeps it running
+never holds a file open that an update of FireVoice has to replace.
+
+Two generations of the protocol are spoken: 2026-07-28 (every request stands alone) and the ones before it, which open
+with an "initialize" handshake.
+"""
+import http.client
+import ipaddress
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MODERN = ["2026-07-28"]
+LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+META = "io.modelcontextprotocol/"
+MAX_TEXT = 50_000
+FORMATS = ["mp3", "wav", "flac", "ogg", "opus", "m4a"]
+CLOSED = "FireVoice is not running. Ask the user to open the FireVoice app, then try again."
+INSTRUCTIONS = ("FireVoice turns text into speech and recordings into text, on this computer. Use `speak` to say something out loud, "
+                "`create_audio` to make an audio file, `transcribe` for speech to text. The user's default voice is used unless you pass a "
+                "voice id from `list_voices`. In text, [pause 500ms] adds a pause.")
+
+_VOICE = {
+    "voice": {"type": "string", "description": "voice id from list_voices; leave out for the user's default voice"},
+    "style": {"type": "string", "description": "how to say it: a name from list_styles, such as conversational, calm or audiobook"},
+    "language": {"type": "string", "description": "language code of the text, such as en or ur; leave out to detect it"},
+}
+_SAVE = "full path of the file to write; an existing file is never replaced, a number is added to the name instead"
+
+
+def _tool(name, title, description, properties, required=(), read_only=False):
+    return {"name": name, "title": title, "description": description,
+            "inputSchema": {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False},
+            "annotations": {"title": title, "readOnlyHint": read_only, "destructiveHint": False, "openWorldHint": False}}
+
+
+TOOLS = [
+    _tool("speak", "Speak out loud", "Say text out loud through this computer's speakers. Returns once the speech is made and starts playing.",
+          {"text": {"type": "string", "description": "what to say"}, **_VOICE}, ["text"]),
+    _tool("stop_speaking", "Stop speaking", "Stop what `speak` is saying, and anything waiting to be said.", {}),
+    _tool("create_audio", "Create an audio file", "Turn text into an audio file. Returns where the file is. Long text can take minutes.",
+          {"text": {"type": "string", "description": "what to say"}, **_VOICE,
+           "format": {"type": "string", "enum": FORMATS, "description": "mp3 unless said otherwise; save_to's ending wins"},
+           "save_to": {"type": "string", "description": _SAVE + ". Left out: the FireVoice folder in the user's music"}}, ["text"]),
+    _tool("transcribe", "Transcribe a recording", "Turn speech in an audio or video file on this computer into text.",
+          {"path": {"type": "string", "description": "full path of the audio or video file"},
+           "language": {"type": "string", "description": "language code spoken in it; leave out to detect it"},
+           "speakers": {"type": "boolean", "description": "say who speaks when (Speaker 1, Speaker 2...)"},
+           "output": {"type": "string", "enum": ["text", "srt", "vtt"], "description": "plain text (default) or subtitles"},
+           "save_to": {"type": "string", "description": _SAVE + ". Use it for long recordings. Left out: the text is returned"}}, ["path"]),
+    _tool("list_voices", "List voices", "The voices that can be used, with their ids.",
+          {"query": {"type": "string", "description": "words to look for in the name, description or accent"},
+           "language": {"type": "string", "description": "language code, such as en"},
+           "gender": {"type": "string", "enum": ["female", "male"]},
+           "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "how many at most (30)"}}, read_only=True),
+    _tool("list_styles", "List styles", "The speaking styles that can be used.", {}, read_only=True),
+]
+
+
+class Problem(Exception):
+    """Something the assistant can read and act on."""
+
+
+class Stopped(Exception):
+    """The assistant took the request back."""
+
+
+# ------------------------------------------------------------------------------------------------ talking to FireVoice
+class Call:
+    """One request from the assistant while it is being worked on: it can be cancelled from another thread."""
+
+    def __init__(self):
+        self._lock, self._conn, self.cancelled = threading.Lock(), None, False
+
+    def cancel(self):
+        with self._lock:
+            self.cancelled = True
+            sock = getattr(self._conn, "sock", None)
+        if sock is not None:
+            try:
+                sock.shutdown(2)           # FireVoice notices that nobody is listening any more, and stops the render
+            except OSError:
+                pass
+
+    def http(self, method, path, body=None, headers=None):
+        """-> (headers, bytes) of FireVoice's answer; its own message when it says no."""
+        where, token = _connection(), os.environ.get("FIREVOICE_API_KEY")      # only a server started by hand has a key
+        conn = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=5)
+        h = {**({"Authorization": f"Bearer {token}"} if token else {}), **(headers or {})}
+        try:
+            try:
+                conn.connect()
+            except OSError:
+                raise Problem(CLOSED)
+            conn.sock.settimeout(3600)     # a long text takes as long as it takes; cancelling ends it at once
+            with self._lock:
+                self._conn = conn
+            if self.cancelled:
+                raise Stopped()
+            try:
+                conn.request(method, path, body=body, headers=h)
+                r = conn.getresponse()
+                data = r.read()
+            except (OSError, http.client.HTTPException):
+                if self.cancelled:
+                    raise Stopped()
+                raise Problem("FireVoice stopped answering. Ask the user to check the FireVoice app, then try again.")
+            if self.cancelled:
+                raise Stopped()
+            if r.status == 401:
+                raise Problem("This FireVoice server was started with a key. Ask the user to give it to this connector as FIREVOICE_API_KEY.")
+            if r.status >= 400:
+                try:
+                    message = json.loads(data)["error"]["message"]
+                except (ValueError, KeyError, TypeError):
+                    message = f"FireVoice answered with error {r.status}."
+                raise Problem(str(message))
+            return r.headers, data
+        finally:
+            with self._lock:
+                self._conn = None
+            conn.close()
+
+    def json(self, path):
+        try:
+            return json.loads(self.http("GET", path)[1])
+        except ValueError:
+            raise Problem("Another program answered in FireVoice's place. Ask the user to restart the FireVoice app.")
+
+
+def _is_this_computer(host):
+    try:
+        return host == "localhost" or ipaddress.ip_address(host).is_loopback
+    except ValueError:                     # a name: it could be anywhere
+        return False
+
+
+def _connection():
+    """Where FireVoice answers, read each time: it can change when the app is started again."""
+    try:
+        c = json.loads((HERE / "connection.json").read_text(encoding="utf-8"))
+        where = urllib.parse.urlsplit(c["url"])
+        local = _is_this_computer(where.hostname or "")
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Problem(CLOSED)
+    if not local:                          # the user's words never leave this computer
+        raise Problem("FireVoice's connection file does not point to this computer. Ask the user to restart the FireVoice app.")
+    return where
+
+
+# ------------------------------------------------------------------------------------------------ files and sound
+def _full_path(p):
+    f = Path(os.path.expandvars(p)).expanduser()
+    if not f.is_absolute():
+        raise Problem(f"Give the full path, not {p!r}.")
+    return f
+
+
+def _write_new(f, data):
+    """Write a file that is not there yet; -> the path used (with a number when the name was taken)."""
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        for n in range(1, 1000):
+            g = f if n == 1 else f.with_name(f"{f.stem} {n}{f.suffix}")
+            try:
+                with open(g, "xb") as out:
+                    out.write(data)
+                return g
+            except FileExistsError:
+                continue
+    except OSError as e:
+        raise Problem(f"The file could not be written: {e.strerror or e}.")
+    raise Problem("Too many files with this name. Choose another one.")
+
+
+def _file_name(text):
+    words = "".join(c if c.isalnum() or c in " -" else " " for c in text).split()
+    return " ".join(words[:6])[:60].strip() or "speech"
+
+
+class Speaker:
+    """Plays one thing after another, each in a process of its own: it goes on when the assistant closes this server."""
+
+    def __init__(self):
+        self._lock, self._turn, self._player, self._round = threading.Lock(), threading.Lock(), None, 0
+
+    def play(self, wav):
+        fd, name = tempfile.mkstemp(prefix="firevoice-", suffix=".wav")
+        with os.fdopen(fd, "wb") as f:
+            f.write(wav)
+        with self._lock:
+            now = self._round
+            started = threading.Event()
+        threading.Thread(target=self._run, args=(name, now, started), daemon=True).start()
+        return started
+
+    def _run(self, name, now, started):
+        with self._turn:                   # the one before it finishes first
+            with self._lock:
+                if now != self._round:
+                    Path(name).unlink(missing_ok=True)
+                    return
+                flags = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+                self._player = p = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "--play", name], stdin=subprocess.DEVNULL,
+                                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **flags)
+                started.set()
+            p.wait()
+            Path(name).unlink(missing_ok=True)
+
+    def stop(self):
+        with self._lock:
+            self._round += 1
+            p, self._player = self._player, None
+            if p is None or p.poll() is not None:
+                return False
+            p.terminate()
+            return True
+
+
+SPEAKER = Speaker()
+
+
+def _player():
+    if sys.platform == "darwin":
+        return ["afplay"]
+    for c in (["pw-play"], ["paplay"], ["aplay", "-q"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
+        if shutil.which(c[0]):
+            return c
+    return None
+
+
+def play_file(name):
+    """The player process: play it, then delete it."""
+    try:
+        if os.name == "nt":
+            import winsound
+            winsound.PlaySound(name, winsound.SND_FILENAME)
+        else:
+            p = subprocess.Popen([*_player(), name])
+            signal.signal(signal.SIGTERM, lambda *_: p.terminate())
+            p.wait()
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------------------------------------------ the tools
+def _speech(call, a, fmt):
+    text = a["text"].strip()
+    if not text:
+        raise Problem("There is no text to say.")
+    if len(text) > MAX_TEXT:
+        raise Problem(f"This is more than {MAX_TEXT} characters. Send it in parts.")
+    body = {"text": text, "format": fmt, **{k: a[k] for k in ("voice", "style", "language") if a.get(k)}}
+    return call.http("POST", "/api/v1/tts", json.dumps(body).encode(), {"Content-Type": "application/json"})
+
+
+def _seconds(h):
+    try:
+        return f"{float(h.get('X-Duration')):.1f} seconds"
+    except (TypeError, ValueError):
+        return "some seconds"
+
+
+def speak(call, a):
+    if os.name != "nt" and _player() is None:
+        raise Problem("This computer has no program to play sound with (install pulseaudio-utils or alsa-utils). create_audio still works.")
+    h, wav = _speech(call, a, "wav")
+    SPEAKER.play(wav)
+    return f"Speaking now ({_seconds(h)})."
+
+
+def stop_speaking(call, a):
+    return "Stopped." if SPEAKER.stop() else "Nothing was being said."
+
+
+def create_audio(call, a):
+    fmt = a.get("format") or "mp3"
+    if a.get("save_to"):
+        f = _full_path(a["save_to"])
+        ending = f.suffix.lower().lstrip(".")
+        if ending and ending not in FORMATS:
+            raise Problem(f"The file name must end in one of: {', '.join(FORMATS)}.")
+        fmt = ending or fmt
+        f = f if ending else f.with_name(f"{f.name}.{fmt}")
+    else:
+        music = Path.home() / "Music"
+        f = (music if music.is_dir() else Path.home()) / "FireVoice" / f"{_file_name(a['text'])}.{fmt}"
+    h, data = _speech(call, a, fmt)
+    out = [f"Saved to {_write_new(f, data)}", f"Length: {_seconds(h)}"]
+    if h.get("X-License"):
+        out.append(f"License of the voice engine used: {h['X-License']}")
+    return "\n".join(out)
+
+
+def _by_speaker(r):
+    out = []
+    for w in r.get("words") or []:
+        who, word = w.get("speaker"), str(w.get("word") or w.get("text") or "").strip()
+        if not out or who != out[-1][0]:
+            out.append((who, []))
+        out[-1][1].append(word)
+    return "\n".join(f"{who or 'Speaker'}: {' '.join(ws)}" for who, ws in out)
+
+
+def transcribe(call, a):
+    f = _full_path(a["path"])
+    if not f.is_file():
+        raise Problem(f"There is no file at {f}.")
+    output, speakers = a.get("output") or "text", bool(a.get("speakers"))
+    to = _full_path(a["save_to"]) if a.get("save_to") else None
+    if to and to.suffix.lower() not in (".txt", ".md", ".srt", ".vtt"):
+        raise Problem("The file name must end in .txt, .md, .srt or .vtt.")
+    b = uuid.uuid4().hex
+    fields = {"language": a.get("language") or "auto", "diarize": str(speakers).lower(), "save": "false", "format": "json" if output == "text" else output}
+    head = "".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items())
+    head = (head + f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="recording{_plain_ending(f)}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n").encode()
+    tail = f"\r\n--{b}--\r\n".encode()
+    try:
+        size = f.stat().st_size
+        with open(f, "rb") as src:
+            def body():
+                yield head
+                while piece := src.read(1 << 20):
+                    yield piece
+                yield tail
+            _, data = call.http("POST", "/api/v1/stt", body(), {"Content-Type": f"multipart/form-data; boundary={b}",
+                                                              "Content-Length": str(len(head) + size + len(tail))})
+    except OSError as e:
+        raise Problem(f"The file could not be read: {e.strerror or e}.")
+    text = data.decode("utf-8")
+    if output == "text":
+        r = json.loads(text)
+        text = _by_speaker(r) if speakers else (r.get("text_roman") or r.get("text") or "")
+    if not text.strip():
+        return "No speech was heard in this file."
+    return f"Saved to {_write_new(to, text.encode('utf-8'))}" if to else text
+
+
+def _plain_ending(f):
+    return f.suffix if f.suffix[1:].isalnum() and f.suffix.isascii() else ".wav"
+
+
+def list_voices(call, a):
+    q = urllib.parse.urlencode({k: v for k, v in (("q", a.get("query")), ("language", a.get("language")), ("gender", a.get("gender"))) if v})
+    voices = call.json("/api/v1/voices" + (f"?{q}" if q else ""))["voices"]
+    limit = a.get("limit") or 30
+    voices.sort(key=lambda v: (not v.get("default"), not v.get("favorite"), not v.get("featured")))
+    rows = []
+    for v in voices[:limit]:
+        about = ", ".join(str(x) for x in (v.get("gender"), v.get("language"), v.get("accent"), v.get("tagline")) if x)
+        rows.append(f"{v['voice_id']}: {v.get('name') or v['voice_id']}" + (f" ({about})" if about else "") + (" [the user's default]" if v.get("default") else ""))
+    if len(voices) > limit:
+        rows.append(f"...and {len(voices) - limit} more. Narrow it with query, language or gender.")
+    return "\n".join(rows) or "No voice matches."
+
+
+def list_styles(call, a):
+    r = call.json("/api/v1/styles")
+    rows = r.get("styles", []) if isinstance(r, dict) else r
+    return "\n".join(f"{s['name']}" + (f": {s['description']}" if s.get("description") else "") for s in rows)
+
+
+RUN = {f.__name__: f for f in (speak, stop_speaking, create_audio, transcribe, list_voices, list_styles)}
+_TYPES = {"string": str, "boolean": bool, "integer": int}
+
+
+def _check(tool, a):
+    """The arguments against the tool's schema, said so that an assistant can correct itself."""
+    props = tool["inputSchema"]["properties"]
+    for k in tool["inputSchema"]["required"]:
+        if a.get(k) is None:
+            raise Problem(f"`{k}` is missing.")
+    for k in [k for k, v in a.items() if v is None]:
+        del a[k]
+    for k, v in a.items():
+        p = props.get(k)
+        if p is None:
+            raise Problem(f"`{k}` is not known here. Known: {', '.join(props) or 'nothing'}.")
+        if not isinstance(v, _TYPES[p["type"]]) or (p["type"] == "integer" and isinstance(v, bool)):
+            raise Problem(f"`{k}` must be a {p['type']}.")
+        if p.get("enum") and v not in p["enum"]:
+            raise Problem(f"`{k}` must be one of: {', '.join(p['enum'])}.")
+        if p["type"] == "integer" and not p["minimum"] <= v <= p["maximum"]:
+            raise Problem(f"`{k}` must be from {p['minimum']} to {p['maximum']}.")
+
+
+# ------------------------------------------------------------------------------------------------ the protocol
+class RpcError(Exception):
+    def __init__(self, code, message, data=None):
+        self.error = {"code": code, "message": message, **({"data": data} if data else {})}
+
+
+class Server:
+    def __init__(self, out):
+        self._out, self._write, self._lock = out, threading.Lock(), threading.Lock()
+        self._calls, self._slots, self._handshake = {}, threading.Semaphore(4), False
+        try:
+            version = str(json.loads((HERE / "connection.json").read_text(encoding="utf-8")).get("version") or "0")
+        except (OSError, ValueError, AttributeError):
+            version = "0"
+        self.info = {"name": "firevoice", "title": "FireVoice", "version": version}
+
+    def send(self, msg):
+        line = json.dumps({"jsonrpc": "2.0", **msg}, ensure_ascii=True).encode() + b"\n"
+        with self._write:
+            self._out.write(line)
+            self._out.flush()
+
+    def receive(self, line):
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            return self.send({"id": None, "error": {"code": -32700, "message": "This is not JSON."}})
+        if not isinstance(msg, dict) or not isinstance(msg.get("method"), str):
+            if not (isinstance(msg, dict) and ("result" in msg or "error" in msg)):
+                self.send({"id": None, "error": {"code": -32600, "message": "This is not a request."}})
+            return None
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        if "id" not in msg:
+            if msg["method"] == "notifications/cancelled":
+                with self._lock:
+                    call = self._calls.pop(_key(params.get("requestId")), None)
+                if call:
+                    call.cancel()
+            return None
+        rid = msg["id"]
+        if isinstance(rid, bool) or not isinstance(rid, (str, int)):
+            return self.send({"id": None, "error": {"code": -32600, "message": "The id must be a string or a whole number."}})
+        try:
+            result = self.answer(rid, msg["method"], params)
+        except RpcError as e:
+            return self.send({"id": rid, "error": e.error})
+        if result is not None:
+            self.send({"id": rid, "result": result})
+        return None
+
+    def answer(self, rid, method, params):
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        version = meta.get(META + "protocolVersion")
+        modern = version is not None
+        if modern:
+            if version not in MODERN:
+                raise RpcError(-32022, "Unsupported protocol version", {"supported": MODERN, "requested": version})
+            if not isinstance(meta.get(META + "clientCapabilities"), dict):
+                raise RpcError(-32602, f"_meta is missing {META}clientCapabilities")
+        elif method == "initialize":
+            self._handshake = True
+            asked = params.get("protocolVersion")
+            return {"protocolVersion": asked if asked in LEGACY else LEGACY[0], "capabilities": {"tools": {}}, "serverInfo": self.info,
+                    "instructions": INSTRUCTIONS}
+        elif method == "ping":
+            return {}
+        elif not self._handshake:
+            raise RpcError(-32602, f"_meta is missing {META}protocolVersion (this server speaks {', '.join(MODERN + LEGACY)})")
+
+        def done(r, cached=False):
+            if not modern:
+                return r
+            return {"resultType": "complete", **r, **({"ttlMs": 3_600_000, "cacheScope": "public"} if cached else {}), "_meta": {META + "serverInfo": self.info}}
+        if method == "server/discover" and modern:
+            return done({"supportedVersions": MODERN, "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}, True)
+        if method == "tools/list":
+            return done({"tools": TOOLS}, True)
+        if method != "tools/call":
+            raise RpcError(-32601, f"Unknown method: {method}")
+        tool = next((t for t in TOOLS if t["name"] == params.get("name")), None)
+        if tool is None:
+            raise RpcError(-32602, f"Unknown tool: {params.get('name')}")
+        args = params.get("arguments")
+        if args is not None and not isinstance(args, dict):
+            raise RpcError(-32602, "arguments must be an object")
+        call = Call()
+        with self._lock:
+            self._calls[_key(rid)] = call
+        threading.Thread(target=self._work, args=(rid, call, tool, dict(args or {}), meta.get("progressToken"), done), daemon=True).start()
+        return None
+
+    def _work(self, rid, call, tool, args, token, done):
+        finished = threading.Event()
+        if isinstance(token, (str, int)):
+            threading.Thread(target=self._progress, args=(token, call, finished), daemon=True).start()
+        try:
+            _check(tool, args)
+            with self._slots:
+                text, bad = RUN[tool["name"]](call, args), False
+        except Stopped:
+            return
+        except Problem as e:
+            text, bad = str(e), True
+        except Exception as e:  # noqa: BLE001  (one failed call must not end the server)
+            print(f"firevoice: {tool['name']} failed: {e!r}", file=sys.stderr, flush=True)
+            text, bad = "Something went wrong in FireVoice's connector. Try again.", True
+        finally:
+            finished.set()
+        with self._lock:
+            if self._calls.pop(_key(rid), None) is None:      # taken back meanwhile: nothing more is said about it
+                return
+        self.send({"id": rid, "result": done({"content": [{"type": "text", "text": text}], "isError": bad})})
+
+    def _progress(self, token, call, finished):
+        """A sign of life every few seconds, so an assistant does not give up on a long render."""
+        t0 = time.monotonic()
+        while not finished.wait(4) and not call.cancelled:
+            s = round(time.monotonic() - t0)
+            self.send({"method": "notifications/progress", "params": {"progressToken": token, "progress": s, "message": f"Working, {s} seconds so far"}})
+
+    def close(self):
+        with self._lock:
+            calls = list(self._calls.values())
+            self._calls.clear()
+        for c in calls:
+            c.cancel()
+
+
+def _key(rid):
+    return type(rid).__name__, rid         # 1 and "1" are different requests
+
+
+def main():
+    if sys.argv[1:2] == ["--play"]:
+        return play_file(sys.argv[2])
+    out, sys.stdout = sys.stdout.buffer, sys.stderr      # only protocol messages may go out there
+    server = Server(out)
+    try:
+        for line in sys.stdin.buffer:
+            if line.strip():
+                server.receive(line)
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    server.close()
+    return None
+
+
+if __name__ == "__main__":
+    main()

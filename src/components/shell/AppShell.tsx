@@ -12,6 +12,7 @@ import { OfflineBanner } from "./OfflineBanner";
 import { BackendManager } from "./BackendManager";
 import { FinishSetupBanner } from "./FinishSetupBanner";
 import { BackgroundSetup } from "./BackgroundSetup";
+import { CloseGuard } from "./CloseGuard";
 import { usePlayer } from "@/stores/player";
 import { useStagger } from "@/lib/stagger";
 import { TitleBar } from "./TitleBar";
@@ -111,6 +112,7 @@ export function AppShell() {
         </div>
         {/* torch and the voice libraries still installing after the first run, and engines installing */}
         <BackgroundSetup />
+        <CloseGuard />
         <Tour />
         <ConsentDialog />
 

@@ -1,4 +1,4 @@
-import { AudioLines, Ban, BookOpen, Download, HardDriveDownload, Languages, Layers, Library, MessagesSquare, Palette, Play, Sparkles, Trash2 } from "@/components/icons";
+import { AudioLines, Ban, BookOpen, Download, HardDriveDownload, Languages, Layers, Library, MessagesSquare, Mic, Palette, Play, Sparkles, Trash2 } from "@/components/icons";
 import { jobStep } from "./jobStep";
 import type { Job } from "@/lib/api/types";
 import { errMessage } from "@/lib/api/hooks";
@@ -9,7 +9,7 @@ import { ArtTile, Badge, Button, Equalizer, ProgressBar, Tooltip } from "@/compo
 import { downloadJobAudio, plainError, hasAudio, jobAudioSrc, isTerminal, jobTitle, kindLabel, resultNumber, statusLabel, statusTone } from "./jobUtils";
 
 const KIND_ICON: Record<Job["kind"], typeof AudioLines> = {
-  tts: AudioLines, batch: Layers, design: Sparkles, previews: Play, project: BookOpen, style_refs: Palette, dialogue: MessagesSquare, install: HardDriveDownload, dub: Languages, voices: Library,
+  tts: AudioLines, batch: Layers, design: Sparkles, previews: Play, project: BookOpen, style_refs: Palette, dialogue: MessagesSquare, install: HardDriveDownload, dub: Languages, voices: Library, writer: Sparkles, fast_speech: Mic,
 };
 
 export function JobRow({
@@ -29,7 +29,7 @@ export function JobRow({
   const isPlaying = usePlayer((s) => s.playing && s.track?.id === job.id);
   const Icon = KIND_ICON[job.kind] ?? AudioLines;
   const title = jobTitle(job);
-  // window.open does nothing useful in the desktop webview (or leaks a token-bearing URL to the browser): fetch the
+  // window.open does nothing useful in the desktop webview: fetch the
   // file and save it through the system save dialog instead
   const download = async () => {
     try {

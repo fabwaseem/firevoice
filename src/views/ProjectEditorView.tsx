@@ -12,6 +12,7 @@ import { usePlayer } from "@/stores/player";
 import { actsStyles, StylesNeedFirebrand } from "@/lib/styles";
 import { LoadError } from "@/components/shell/PageHeader";
 import { Badge, Button, Card, ConfirmDialog, Input, Label, NativeSelect, Skeleton, Switch, Textarea, Tooltip } from "@/components/ui";
+import { Near } from "@/components/ui/near";
 import { TakesPanel } from "@/components/speak/TakesPanel";
 import { cn, fmtTime } from "@/lib/utils";
 
@@ -334,11 +335,21 @@ export function ProjectEditorView() {
 
       {check && <CheckCard check={check} />}
 
+      {draft.length > 3 && (
+        <div className="mb-3 flex items-center gap-2">
+          <NativeSelect aria-label="Go to chapter" className="w-auto max-w-80" value="" onChange={(e) => goToChapter(e.target.value)}>
+            <option value="" disabled>Go to a chapter…</option>
+            {draft.map((ch, i) => <option key={ch.id ?? i} value={i}>{i + 1}. {ch.title || "Untitled"}</option>)}
+          </NativeSelect>
+          <span className="text-[12px] text-muted">{draft.length} chapters</span>
+        </div>
+      )}
+
       <div className="space-y-4">
         {draft.map((ch, ci) => {
           const server = p.chapters.find((c) => c.id === ch.id);
           return (
-            <Card key={ch.id ?? ci} className="overflow-hidden p-0">
+            <Card key={ch.id ?? ci} id={`chapter-${ci}`} className="scroll-mt-4 overflow-hidden p-0">
               <div className="flex items-center gap-2 border-b border-line px-4 py-3">
                 <span className="text-[12px] text-muted tabular">{ci + 1}</span>
                 <input aria-label="Chapter title" value={ch.title}
@@ -369,13 +380,15 @@ export function ProjectEditorView() {
                   const st: ParagraphStatus | "working" = para.id && working.has(para.id) ? "working" : srv?.status ?? "draft";
                   const update = (patch: Partial<typeof para>) => edit(draft.map((c, i) => (i === ci ? { ...c, paragraphs: c.paragraphs.map((x, j) => (j === pi ? { ...x, ...patch } : x)) } : c)));
                   return (
-                    <div key={para.id ?? pi} className="grid gap-3 px-4 py-3 md:grid-cols-[88px_1fr_auto]">
+                    // a book has thousands of paragraphs: only those near the screen are drawn
+                    <Near key={para.id ?? pi} height={90 + 22 * Math.min(12, Math.max(1, Math.ceil(para.text.length / 85)))}>{() => (
+                    <div className="grid gap-3 px-4 py-3 md:grid-cols-[88px_1fr_auto]">
                       <div className="flex flex-col items-start gap-1">
                         <Badge tone={STATUS[st].tone}>{STATUS[st].label}</Badge>
                         {srv?.render && <span className="text-[11.5px] text-muted tabular">{fmtTime(srv.render.duration)}</span>}
                       </div>
                       <div className="min-w-0">
-                        <Textarea aria-label="Paragraph text" rows={2} className="min-h-12" value={para.text} onChange={(e) => update({ text: e.target.value })} />
+                        <Textarea aria-label="Paragraph text" rows={2} className="max-h-72 min-h-12 [field-sizing:content]" value={para.text} onChange={(e) => update({ text: e.target.value })} />
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           <NativeSelect aria-label="Voice for this paragraph" className="h-7 w-auto max-w-56 text-[12px]" value={para.voice ?? ""} onChange={(e) => update({ voice: e.target.value || null })}>
                             <option value="">Project voice</option>
@@ -435,6 +448,7 @@ export function ProjectEditorView() {
                         </div>
                       )}
                     </div>
+                    )}</Near>
                   );
                 })}
               </div>
@@ -461,6 +475,13 @@ export function ProjectEditorView() {
       />
     </div>
   );
+}
+
+/** Rows near the new place are drawn on arrival, which moves the chapter a little: go there again once they are. */
+function goToChapter(index: string) {
+  const go = () => document.getElementById(`chapter-${index}`)?.scrollIntoView({ block: "start" });
+  go();
+  for (const ms of [80, 250]) setTimeout(go, ms);
 }
 
 function CheckCard({ check }: { check: AudiobookCheck }) {

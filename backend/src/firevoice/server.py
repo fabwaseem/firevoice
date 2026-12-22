@@ -41,7 +41,7 @@ App API (/api/v1)
 ElevenLabs-compatible (existing clients):  POST /v1/text-to-speech/{voice_id}[/with-timestamps], GET /v1/voices,
 POST /v1/voices/add, GET /v1/models
 
-Auth: when a token is set (--token or FIREVOICE_API_KEY) send `Authorization: Bearer <token>`, `x-api-key` or
+Auth: none on this computer (the desktop app sets no token; web pages from elsewhere are refused). When a token is set (--token or FIREVOICE_API_KEY) send `Authorization: Bearer <token>`, `x-api-key` or
 `xi-api-key`; `?token=` also works so <audio src> and EventSource can authenticate. /health is always open.
 Errors are JSON: {"error": {"code": "bad_request|not_found|conflict|unavailable|internal", "message": "..."}}.
 """
@@ -186,10 +186,10 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
                                "docExpansion": "list", "defaultModelsExpandDepth": 0, "syntaxHighlight.theme": "obsidian"})
     app.state.svc = svc
     app.add_middleware(CORSMiddleware, allow_origins=cors_origins or [], allow_credentials=False, allow_methods=["*"], allow_headers=["*"],
-                       allow_origin_regex=None if cors_origins else r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost|https?://tauri\.localhost|app://.*)$",
+                       allow_origin_regex=None if cors_origins else LOCAL_ORIGINS,
                        expose_headers=["X-Duration", "X-Sample-Rate", "X-Engine", "X-RTF", "X-Warnings", "X-Warning-Count", "X-Watermarked", "X-Seed", "X-License", "X-Render-Id", "X-Quality-Before", "X-Quality-After", "X-History-Id", "Content-Disposition"])
     if loopback_only:
-        app.add_middleware(_LoopbackOnly)   # added last, so it runs first: nothing else sees a refused request
+        app.add_middleware(_LoopbackOnly, origins=cors_origins or ())   # added last, so it runs first: nothing else sees a refused request
 
     # ------------------------------------------------------------------ errors + auth
     def err(code: str, message: str, status: Optional[int] = None):
@@ -505,6 +505,12 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         """First-run facts: the GPU, a recommended engine for it (with alternatives), which engines are ready, and
         anything missing (ffmpeg, no engine installed)."""
         return svc.setup_report()
+
+    @app.get("/api/v1/system/connect", dependencies=deps, tags=["system"])
+    def system_connect():
+        """What an AI assistant has to run to use FireVoice as an MCP server: {"command", "args", "ready"}."""
+        from . import connect
+        return connect.command()
 
     @app.get("/api/v1/system/paths", dependencies=deps, tags=["system"])
     def system_paths():
@@ -1154,6 +1160,22 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         from . import dictation_ai
         dictation_ai.unload()
         return dictation_ai.status()
+
+    @app.get("/api/v1/dictation/fast-speech", dependencies=deps, tags=["stt"])
+    def fast_speech_status():
+        """The optional faster model for English dictation without an NVIDIA card. -> {"name", "installed", "size_gb",
+        "suits", "suits_reason"}"""
+        from . import fast_speech
+        return fast_speech.status()
+
+    @app.post("/api/v1/dictation/fast-speech/install", dependencies=deps, tags=["stt"], status_code=202)
+    def fast_speech_install():
+        """Download it (a job; follow it at /api/v1/jobs/{id}). The next dictation uses it."""
+        return svc.jobs.submit("fast_speech", {})
+
+    @app.delete("/api/v1/dictation/fast-speech", dependencies=deps, tags=["stt"])
+    def fast_speech_remove():
+        return svc.fast_speech_remove()
 
     @app.get("/api/v1/dictation/vocabulary", dependencies=deps, tags=["stt"])
     def dictation_vocabulary():
@@ -1830,6 +1852,21 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         data = await file.read()
         return await run_in_threadpool(svc.project_import, data)
 
+    @app.post("/api/v1/documents/read", dependencies=deps, tags=["projects"])
+    async def document_read(request: Request, file: UploadFile = File(...)):
+        """The text of an EPUB, PDF, Word (.docx), HTML, Markdown or text file as a project script: "# Title" lines start
+        chapters, blank lines split paragraphs. Nothing is saved; create the project with POST /api/v1/projects."""
+        import asyncio
+        from .documents import MAX_FILE, read_document
+        data = await file.read(MAX_FILE + 1)
+        cancel = threading.Event()
+        task = asyncio.ensure_future(run_in_threadpool(lambda: read_document(data, file.filename or "", cancel)))
+        while not task.done():
+            done, _ = await asyncio.wait({task}, timeout=0.5)
+            if not done and await request.is_disconnected():
+                cancel.set()
+        return task.result()
+
     @app.get("/api/v1/projects/{pid}", dependencies=deps, tags=["projects"])
     def project_get(pid: str):
         """Chapters, paragraphs with their status (draft, rendered, stale, locked) and render, counts and durations."""
@@ -2063,6 +2100,8 @@ class _Either:
 
 
 LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+# The pages that may use the API from a browser: ones served by this computer, and the desktop app's own window.
+LOCAL_ORIGINS = r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|tauri://localhost|https?://tauri\.localhost|app://.*)$"
 
 
 def _host_name(header: str) -> str:
@@ -2074,25 +2113,41 @@ def _host_name(header: str) -> str:
 
 
 class _LoopbackOnly:
-    """On a server that listens only on this computer, answer only requests addressed to it by a loopback name.
+    """On a server that listens only on this computer, answer only programs and pages of this computer. No token is
+    needed there, so this is what keeps web pages out.
+
+    A browser lets any page send requests to 127.0.0.1 (a form, a file upload, a WebSocket); CORS only hides the
+    answer. It always says which page is asking (Origin), so a page from elsewhere is refused before anything runs.
+    Programs send no Origin.
 
     A web page can make its own domain resolve to 127.0.0.1 (DNS rebinding); the browser then sends that domain as
     Host and treats the answers as same-origin. Refusing every other Host closes that door, for plain requests and
     WebSockets alike."""
 
-    def __init__(self, app, names=LOOPBACK_NAMES):
-        self.app, self.names = app, frozenset(names)
+    def __init__(self, app, names=LOOPBACK_NAMES, origins=()):
+        self.app, self.names, self.origins = app, frozenset(names), frozenset(o.strip().rstrip("/") for o in origins)
+
+    def _refusal(self, scope) -> Optional[tuple[int, str, str]]:
+        headers = scope.get("headers", [])
+        host = next((v.decode("latin-1") for k, v in headers if k == b"host"), "")
+        if _host_name(host) not in self.names:
+            return 400, "bad_request", "this FireVoice server only answers requests addressed to 127.0.0.1 or localhost"
+        for k, v in headers:
+            o = v.decode("latin-1") if k == b"origin" else None
+            if o is not None and not (re.match(LOCAL_ORIGINS, o) or o in self.origins or "*" in self.origins):
+                return 403, "forbidden", "web pages cannot use FireVoice; only programs on this computer can (--cors allows a page)"
+        return None
 
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket"):
-            host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"host"), "")
-            if _host_name(host) not in self.names:
+            refused = self._refusal(scope)
+            if refused:
                 if scope["type"] == "websocket":
                     await send({"type": "websocket.close", "code": 1008})
                     return
                 from fastapi.responses import JSONResponse
-                body = {"error": {"code": "bad_request", "message": "this FireVoice server only answers requests addressed to 127.0.0.1 or localhost"}}
-                await JSONResponse(body, status_code=400)(scope, receive, send)
+                status, code, message = refused
+                await JSONResponse({"error": {"code": code, "message": message}}, status_code=status)(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
@@ -2230,6 +2285,11 @@ def main(argv=None) -> int:
     if parent:
         _exit_with(parent, svc)
     app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None, loopback_only=local)
+    try:
+        from . import connect
+        connect.publish(a.port, bool(a.token or os.environ.get("FIREVOICE_API_KEY")))
+    except OSError as e:           # AI assistants cannot connect then; everything else works
+        print(f"could not set up the connector for AI assistants: {e}", file=sys.stderr, flush=True)
     engine = svc.default_engine
     print(f"FireVoice API on http://{a.host}:{a.port}  (docs: http://{a.host}:{a.port}/docs, default engine {name_of(engine) if engine else '?'})", flush=True)
     try:

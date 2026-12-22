@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from typing import Callable, Optional
 
 import numpy as np
@@ -66,7 +67,7 @@ RECHECK_P = 0.6         # at the end, the whole dictation overrules the early gu
 SWITCH_P = 0.8          # while speaking: the new, unwritten speech switches the language when at least this sure...
 SWITCH_MIN = 1.2        # ...judged on at least this many seconds of it...
 SWITCH_LAST = 3.0       # ...on the latest this many seconds of speech...
-SWITCH_EVERY = 1.0      # ...and asked at most once per this many seconds of sound (it costs a pass of the encoder)
+SWITCH_EVERY = 1.0      # ...and asked at most once per this many seconds of sound (more where the detector is slow)
 SILENCE_RMS = 0.0025    # below this a stretch is silence: nothing to transcribe (and nothing for the model to invent)
 
 from .dictation_text import FILLERS as _FILLERS, PhraseRules, format_words, norm as _norm  # noqa: F401  (format_words: public here too)
@@ -118,6 +119,8 @@ class LiveTranscriber:
         self._held: Optional[tuple[int, str]] = None     # (index in _words, punctuation) kept back from the newest word
         self._sent = ""                                  # text given out so far
         self._lang_guess: Optional[str] = None           # automatic language: the best guess while it is not settled
+        self._asked: Optional[tuple[np.ndarray, list]] = None   # the last sound the detector was asked about, and its answer
+        self._ask_cost = 0.0                             # seconds that took
         self._switch_at = 0.0                            # automatic language: when the new speech's language was last asked
         self.total = 0.0                                 # seconds of sound received
 
@@ -169,11 +172,22 @@ class LiveTranscriber:
         last = heard[j - 1][0] if j and self._tail and _norm(heard[j - 1][0]) == self._tail[-1][0] else None
         return heard[j:], last
 
+    def _ask(self, audio: np.ndarray) -> list:
+        """The detector's answer for this sound. Asked once per sound (the end of a dictation needs it twice), and
+        timed: on a slow computer one answer takes most of a second (see _switch_language)."""
+        if self._asked is not None and self._asked[0] is audio:
+            return self._asked[1]
+        t = time.perf_counter()
+        out = self._detect(audio)
+        self._ask_cost = time.perf_counter() - t
+        self._asked = (audio, out)
+        return out
+
     def _ranked(self, audio: np.ndarray) -> list[tuple[str, float]]:
         """The speaker's likeliest languages for this sound, most likely first, renormalised among the candidates."""
         if self._detect is None:
             return []
-        probs = merge_siblings(self._detect(audio), self.allowed, self.prior)
+        probs = merge_siblings(self._ask(audio), self.allowed, self.prior)
         if self.allowed:
             probs = [(c, p) for c, p in probs if c in self.allowed]
         elif self.prior:
@@ -189,7 +203,7 @@ class LiveTranscriber:
         less evidence than one they never used, because a few seconds of speech are too little to tell 100 apart."""
         if self._detect is None:
             return None
-        probs = merge_siblings(self._detect(audio), self.allowed, self.prior)
+        probs = merge_siblings(self._ask(audio), self.allowed, self.prior)
         if self.allowed:
             probs = [(c, p) for c, p in probs if c in self.allowed]
         elif self.prior:
@@ -225,7 +239,7 @@ class LiveTranscriber:
         clearly another of the speaker's languages, that one is used from here on. -> the new language, or None."""
         if self.fixed or self._detect is None or self.language is None:
             return None
-        if len(audio) < int(SWITCH_MIN * SR) or self.total - self._switch_at < SWITCH_EVERY:
+        if len(audio) < int(SWITCH_MIN * SR) or self.total - self._switch_at < max(SWITCH_EVERY, 3 * self._ask_cost):
             return None
         self._switch_at = self.total
         g = self._which_language(audio[-int(SWITCH_LAST * SR):])

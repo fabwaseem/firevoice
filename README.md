@@ -40,6 +40,7 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
 | **Sound and music** | Sound effects, ambience and music beds from a description. |
 | **Transcribe** | Speech to text with word timings, speaker labels and subtitles. |
 | **Projects** | Audiobooks, courses and series: chapters of paragraphs, each with its own takes; re-render only what changed. |
+| **AI assistants** | Claude, Cursor and others can speak, make audio files and transcribe with FireVoice, over MCP. |
 | **Private** | Everything runs on your computer. Updates are signed and checked before they install. |
 
 ## Screenshots
@@ -117,6 +118,9 @@ docs/         the developer guide and screenshots
 The local API is open to other programs too: anything that speaks HTTP can render speech, run jobs and read the
 history while FireVoice is running.
 
+AI assistants connect over MCP: Settings, AI assistants has the setup for Claude, Claude Code, Cursor, VS Code and Codex.
+They can then speak out loud, make audio files and transcribe recordings, on your computer only.
+
 ## Build from source
 
 You need [Node.js](https://nodejs.org) 24 with [pnpm](https://pnpm.io), [Rust](https://rustup.rs) and
@@ -143,4 +147,6 @@ security problems privately as described in [SECURITY.md](SECURITY.md).
 FireVoice is released under the [MIT License](LICENSE).
 
 The speech models FireVoice downloads are made by others and keep their own licenses; some are for non-commercial use
-only. The Engines page and the [engine's README](backend/README.md) list each one.
+only. The Engines page and the [engine's README](backend/README.md) list each one. Faster English dictation uses
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), converted to ONNX by
+[istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).

@@ -54,8 +54,6 @@ pub struct Backend {
     restarts: Mutex<RestartBudget>,
     /// How the last backend process ended, when it ended on its own.
     last_exit: Mutex<Option<String>>,
-    /// The token the running backend asks for (see `supervise::load_or_create_token`).
-    token: Mutex<Option<String>>,
     /// Held while deciding to start a process, so a restart and the user's own start never start two.
     spawning: Mutex<()>,
     /// The thread that notices a backend that ended is running.
@@ -158,8 +156,6 @@ pub struct BackendInfo {
     running: bool,
     pid: Option<u32>,
     port: Option<u16>,
-    /// What every request to the running backend must send (Authorization: Bearer, or ?token=).
-    token: Option<String>,
     /// It ended on its own and is being started again.
     restarting: bool,
     /// Restarts after a crash in the last ten minutes.
@@ -380,10 +376,6 @@ fn alive(child: &mut Option<Child>) -> bool {
     child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
 }
 
-fn token_path(app: &AppHandle) -> PathBuf {
-    app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FireVoice")).join("api-token")
-}
-
 fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
     let (mode, python, ready, full_ready) = resolve(app);
     let mut child = lock(&st.child);
@@ -401,7 +393,6 @@ fn info(app: &AppHandle, st: &Backend) -> BackendInfo {
         running,
         pid: if running { child.as_ref().map(|c| c.id()) } else { None },
         port: if running { *lock(&st.port) } else { None },
-        token: if running { lock(&st.token).clone() } else { None },
         restarting: wanted && !running,
         restarts: lock(&st.restarts).used() as u32,
         last_exit: lock(&st.last_exit).clone(),
@@ -507,8 +498,8 @@ pub fn start_early(app: &AppHandle) {
     });
 }
 
-/// Start one backend process: on `preferred` when that port is free (another free port otherwise), asking for the
-/// installation's token, and told to stop by itself when this app is gone.
+/// Start one backend process: on `preferred` when that port is free (another free port otherwise), and told to
+/// stop by itself when this app is gone.
 fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
     let (mode, python, ready, _) = resolve(app);
     let python = python.ok_or("FireVoice's voice engine is not set up on this computer yet. Restart FireVoice to set it up.")?;
@@ -520,10 +511,6 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
             "FireVoice could not find the files it needs to start its voice engine. Restart FireVoice to set it up again.".into()
         });
     }
-    let token = supervise::load_or_create_token(&token_path(app)).map_err(|e| {
-        log::error!("no API token at {}: {e}", token_path(app).display());
-        format!("FireVoice could not create the key its voice engine needs ({e}).")
-    })?;
     // what the performance mode allows, read again at every start so a changed mode applies from the next one
     let limits = start_limits(app);
     let port = supervise::choose_port(preferred);
@@ -543,9 +530,9 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
     cmd.args(["-X", "utf8", "-c", "import sys; from firevoice.server import main; sys.exit(main())", "--port", &port.to_string()])
         .env("PYTHONUNBUFFERED", "1")
         .env("FIREVOICE_DESKTOP", "1")
-        // the token goes in the environment, which only this user can read, not on the command line, which every
-        // user of the computer can see
-        .env("FIREVOICE_API_KEY", &token)
+        // the server listens on this computer only and asks for no key (it refuses web pages itself, see server.py);
+        // a key the user has set for a server of their own must not lock this app out of its engine
+        .env_remove("FIREVOICE_API_KEY")
         // the server stops by itself when this app is gone, even if it crashed and never called stop()
         .env("FIREVOICE_PARENT_PID", std::process::id().to_string())
         .env("FIREVOICE_CPU_THREADS", limits.cpu_threads.to_string())
@@ -581,7 +568,6 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
     *lock(&st.child) = Some(child);
     *lock(&st.limits) = Some(limits);
     *lock(&st.port) = Some(port);
-    *lock(&st.token) = Some(token);
     Ok(())
 }
 

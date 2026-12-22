@@ -111,7 +111,7 @@ python -m firevoice.server --preload voxcpm2 --token SECRET   # load an engine a
 | `--host`, `--port` | where to listen (default `127.0.0.1`, `8787`) |
 | `--engine` | default engine (default `voxcpm2` or `$FIREVOICE_ENGINE`) |
 | `--preload`, `--workers` | comma-separated engines to load at startup, and model copies per preloaded engine |
-| `--token`, `--no-token` | require an API token (also `FIREVOICE_API_KEY`); `--no-token` allows a network address without one, only on a network you trust |
+| `--token`, `--no-token` | require an API token (also `FIREVOICE_API_KEY`); none is needed on this computer, where web pages from elsewhere are refused instead; `--no-token` allows a network address without one, only on a network you trust |
 | `--cors` | comma-separated allowed origins (default: localhost and the desktop app) |
 | `--parent-pid` | stop when this process ends (also `FIREVOICE_PARENT_PID`); the desktop app passes its own, so no server or engine is left running after a crash |
 | `--asr-model`, `--asr-device` | the Whisper model and device (default `auto`) |

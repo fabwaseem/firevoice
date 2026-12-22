@@ -12,10 +12,6 @@ ready: boolean,
  */
 full_ready: boolean, bundled_version: string | null, bundled_api_version: number | null, installed_version: string | null, running: boolean, pid: number | null, port: number | null, 
 /**
- * What every request to the running backend must send (Authorization: Bearer, or ?token=).
- */
-token: string | null, 
-/**
  * It ended on its own and is being started again.
  */
 restarting: boolean, 

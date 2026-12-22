@@ -1,46 +1,11 @@
-//! The parts of looking after the backend process that do not need a running app: its access token, the port it
-//! listens on, and how often it may be restarted after a crash. `backend.rs` uses them; the tests below cover them.
+//! The parts of looking after the backend process that do not need a running app: the port it listens
+//! on, and how often it may be restarted after a crash. `backend.rs` uses them; the tests below cover them.
 
-use std::fs;
-use std::io;
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// The port the backend has always used, which scripts and other programs expect.
 pub const PREFERRED_PORT: u16 = 8787;
-
-/// The token every request to the backend must carry, kept in a file only this user can read.
-///
-/// One per installation rather than one per launch: Settings → API shows it so the user's own scripts can use the
-/// engine, and a token that changed at every start would break them. A file that is missing or does not hold a valid
-/// token gets a new one.
-pub fn load_or_create_token(path: &Path) -> io::Result<String> {
-    if let Ok(s) = fs::read_to_string(path) {
-        let t = s.trim();
-        if is_token(t) {
-            return Ok(t.to_string());
-        }
-    }
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(format!("no random source: {e}")))?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    write_private(path, &token)?;
-    Ok(token)
-}
-
-/// 64 lowercase hex characters: what `load_or_create_token` writes (safe in a URL and a header as it is).
-pub fn is_token(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    // mode 600 on Unix from the moment it exists; on Windows the app's local data folder is in the user's own profile
-    firevoice_core::config::write_atomic_private(path, text.as_bytes())
-}
 
 /// The port to start the backend on: `preferred` when nothing listens there, otherwise one the system has free.
 /// A program already on 8787 (another server, or a FireVoice backend left over from a crash) no longer stops FireVoice
@@ -90,68 +55,6 @@ impl RestartBudget {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("firevoice-supervise-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        d
-    }
-
-    #[test]
-    fn a_token_is_made_once_and_then_kept() {
-        let d = temp("token");
-        let p = d.join("nested").join("api-token");
-        let a = load_or_create_token(&p).unwrap();
-        assert!(is_token(&a), "{a}");
-        assert_eq!(load_or_create_token(&p).unwrap(), a);
-        assert_eq!(fs::read_to_string(&p).unwrap(), a);
-        let _ = fs::remove_dir_all(d);
-    }
-
-    #[test]
-    fn a_damaged_token_file_gets_a_new_token() {
-        let d = temp("damaged");
-        fs::create_dir_all(&d).unwrap();
-        let p = d.join("api-token");
-        fs::write(&p, "not a token").unwrap();
-        let t = load_or_create_token(&p).unwrap();
-        assert!(is_token(&t));
-        // surrounding whitespace (an editor's newline) is not damage
-        fs::write(&p, format!("{t}\n")).unwrap();
-        assert_eq!(load_or_create_token(&p).unwrap(), t);
-        let _ = fs::remove_dir_all(d);
-    }
-
-    #[test]
-    fn two_installations_get_different_tokens() {
-        let d = temp("unique");
-        let a = load_or_create_token(&d.join("a")).unwrap();
-        let b = load_or_create_token(&d.join("b")).unwrap();
-        assert_ne!(a, b);
-        let _ = fs::remove_dir_all(d);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn only_the_user_can_read_the_token() {
-        use std::os::unix::fs::PermissionsExt;
-        let d = temp("mode");
-        fs::create_dir_all(&d).unwrap();
-        let p = d.join("api-token");
-        fs::write(&p, "old").unwrap();
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o644)).unwrap();
-        load_or_create_token(&p).unwrap();
-        assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
-        let _ = fs::remove_dir_all(d);
-    }
-
-    #[test]
-    fn token_shape() {
-        assert!(is_token(&"a1".repeat(32)));
-        assert!(!is_token(&"A1".repeat(32)));
-        assert!(!is_token(&"a1".repeat(31)));
-        assert!(!is_token(&"g1".repeat(32)));
-    }
 
     #[test]
     fn a_free_preferred_port_is_used_and_a_taken_one_is_not() {

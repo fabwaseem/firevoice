@@ -16,7 +16,6 @@ import { useSettings } from "@/stores/settings";
 export function useDictationBridge() {
   const config = useDictation((s) => s.config);
   const server = useSettings((s) => s.serverUrl);
-  const token = useSettings((s) => s.token);
   const online = useHealth().isSuccess;
   const qc = useQueryClient();
   useAutoAssistant();
@@ -25,25 +24,32 @@ export function useDictationBridge() {
   useEffect(() => {
     if (!inTauri()) return;
     let stale = false;
-    dictation
-      .configure(config, server, token)
-      .then((s) => !stale && useDictationLive.getState().set({ hotkeyError: s.hotkey_error }))
-      .catch((e) => console.error("dictation: configure failed", e));
+    const configure = () =>
+      dictation
+        .configure(config, server)
+        .then((s) => !stale && useDictationLive.getState().set({ hotkeyError: s.hotkey_error, hotkeyFree: s.hotkey_free }))
+        .catch((e) => console.error("dictation: configure failed", e));
+    void configure();
+    // the keys were taken by another program: try again when the person comes back, it may have been closed since
+    const again = () => {
+      const live = useDictationLive.getState();
+      if (live.hotkeyError && (live.phase === "idle" || live.phase === "error")) void configure();
+    };
+    window.addEventListener("focus", again);
     return () => {
       stale = true;
+      window.removeEventListener("focus", again);
     };
-  }, [config, server, token]);
+  }, [config, server]);
 
   // the speech model, loaded before it is needed: the first dictation then starts at once
   useEffect(() => {
     if (!config.enabled || !online) return;
     const c = new AbortController();
     const q = new URLSearchParams({ language: config.language || "auto", languages: (config.languages ?? []).join(",") });
-    fetch(`${server}/api/v1/dictate/warm?${q}`, { method: "POST", signal: c.signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined }).catch(
-      () => {},
-    );
+    fetch(`${server}/api/v1/dictate/warm?${q}`, { method: "POST", signal: c.signal }).catch(() => {});
     return () => c.abort();
-  }, [config.enabled, config.language, config.languages, online, server, token]);
+  }, [config.enabled, config.language, config.languages, online, server]);
 
   // the writing assistant, loaded before the first polished dictation (only when it is installed and wanted)
   const wantsAssistant = config.enabled && online && ((config.polish && config.mode === "onstop") || !!config.commandHotkey);

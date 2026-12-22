@@ -146,3 +146,17 @@ def test_dictation_is_counted_for_home(tmp_path):
     assert s["translations"] == 1 and s["streak"] == 1 and s["daily"][0]["words"] == 14
     assert s["all_time"]["count"] == 3 and s["longest_words"] == 8
     assert DictationStore(tmp_path / "empty").stats(7)["count"] == 0
+
+
+def test_urdu_written_most_of_the_time_becomes_the_habit(tmp_path):
+    # heard as "Urdu or Hindi" each time: a first pick teaches nothing, a clear majority does
+    st = DictationStore(tmp_path)
+    st.record("one two three", 3, "hi", language_probability=0.9)
+    assert st.language_profile() == {}
+    for _ in range(3):
+        st.record("mera naam waseem hai", 3, "ur", language_probability=0.85)
+    assert st.language_profile() == {"ur": 1.0}
+    for _ in range(4):
+        st.record("one two three", 3, "hi", language_probability=0.9)
+    st.record("mera naam waseem hai", 3, "ur", language_chosen=True)          # their own choice outweighs any guess
+    assert st.language_profile() == {"ur": 1.0}

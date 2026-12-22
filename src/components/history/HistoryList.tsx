@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from "react";
-import { AudioLines, Captions, Check, Download, FileText, History, Layers, MessagesSquare, Mic, Music, Pause, Play, Repeat2, Sparkles, Trash2, Waves } from "@/components/icons";
+import { useNavigate } from "react-router";
+import { AudioLines, Captions, Check, Download, FileText, History, Layers, MessagesSquare, Mic, Music, Pause, PenLine, Play, Repeat2, Sparkles, Trash2, Waves } from "@/components/icons";
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errMessage, useDeleteHistory, useHistory } from "@/lib/api/hooks";
@@ -11,6 +12,7 @@ import { usePlayer } from "@/stores/player";
 import { Button, ConfirmDialog, EmptyState, InlineError, Skeleton, Tooltip } from "@/components/ui";
 import { WordDownloads } from "@/components/tools/WordDownloads";
 import type { TimedWord } from "@/lib/words";
+import { reopen, reopenLabel } from "./reopen";
 
 type Icon = ComponentType<{ className?: string }>;
 
@@ -58,6 +60,19 @@ export function HistoryRow({ item, compact, select }: { item: HistoryItem; compa
   const toggle = usePlayer((s) => s.toggle);
   const remove = useDeleteHistory();
   const [confirm, setConfirm] = useState(false);
+  const navigate = useNavigate();
+  const openLabel = reopenLabel(item);
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    setOpening(true);
+    try {
+      navigate(await reopen(item));
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setOpening(false);
+    }
+  };
   const k = KIND[item.kind] ?? KIND.sound;
   const Icon = k.icon;
 
@@ -116,6 +131,13 @@ export function HistoryRow({ item, compact, select }: { item: HistoryItem; compa
         })}
         {/* the rest of the actions show on pointing or focus, so a long list stays easy to read */}
         <div className={cn("flex items-center gap-1 transition-opacity", !compact && "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100")}>
+        {openLabel && (
+          <Tooltip content={`${openLabel} with the same script and settings`}>
+            <Button size="icon-sm" variant="ghost" aria-label={openLabel} loading={opening} onClick={() => void open()}>
+              <PenLine className="size-4" />
+            </Button>
+          </Tooltip>
+        )}
         {item.kind === "transcript" && (
           <>
             <Tooltip content="Download text">

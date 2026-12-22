@@ -43,6 +43,12 @@ export function useSessionState<T>(key: string, initial: T | (() => T)): [T, Set
   return [value, set];
 }
 
+/** Whether a page is making something right now (every page keeps its own "<page>.busy"; Speak keeps its phase). */
+export function useMaking(): boolean {
+  return useSession((s) => Object.entries(s.values).some(([k, v]) =>
+    k === "speak.render" ? ["starting", "rendering"].includes((v as { phase?: string })?.phase ?? "") : k.endsWith(".busy") && !!v));
+}
+
 /** Release a blob: URL when a newer one replaces it. Unlike a cleanup on unmount, this keeps a preview that lives in
  * session state playable after leaving the page and coming back. */
 export function useReleaseOnReplace(url: string | null | undefined) {

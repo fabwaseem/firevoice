@@ -140,6 +140,9 @@ export function HomeView() {
 function StatsBody({ s }: { s: Stats }) {
   const t = s.totals;
   const rangeLabel = s.range.days ? `in the last ${s.range.days} days` : "all time";
+  const navigate = useNavigate();
+  // nothing made or dictated yet: offer somewhere to start instead of a page of zeros
+  const fresh = !s.records.first_use && !s.dictation?.all_time.words;
   return (
     <div className="space-y-4">
       {/* dictation, the everyday feature, and the machine */}
@@ -152,6 +155,18 @@ function StatsBody({ s }: { s: Stats }) {
         </div>
       </div>
 
+      {fresh ? (
+        <Card className="p-5">
+          <h2 className="text-[15px] font-semibold text-ink">Start here</h2>
+          <p className="mt-1 text-[13px] text-muted">Your numbers appear once you have made something.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="primary" leading={<AudioLines className="size-4" />} onClick={() => navigate("/speak")}>Turn text into speech</Button>
+            <Button variant="outline" leading={<Mic className="size-4" />} onClick={() => navigate("/voices")}>Clone a voice</Button>
+            <Button variant="outline" leading={<BookOpen className="size-4" />} onClick={() => navigate("/transcribe")}>Transcribe a recording</Button>
+          </div>
+        </Card>
+      ) : (
+        <>
       {/* headline numbers: one readout, the way a console shows its meters side by side */}
       <Card className="grid overflow-hidden sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 [&>*]:border-line max-sm:[&>*+*]:border-t sm:max-lg:[&>*:nth-child(n+3)]:border-t sm:max-lg:[&>*:nth-child(even)]:border-l lg:max-2xl:[&>*:nth-child(n+4)]:border-t lg:max-2xl:[&>*:not(:nth-child(3n+1))]:border-l 2xl:[&>*+*]:border-l">
         <Tile icon={AudioLines} label="Audio made" value={dur(t.audio_made_s)} sub={`${num(t.done)} things made ${rangeLabel}`} accent />
@@ -251,6 +266,8 @@ function StatsBody({ s }: { s: Stats }) {
             ))}
           </ul>
         </Panel>
+      )}
+        </>
       )}
     </div>
   );

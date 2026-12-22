@@ -9,6 +9,8 @@ import { DictionaryLinkCard } from "@/components/dictation/DictationVocabulary";
 import { useNavigate } from "react-router";
 import { DictationSnippetsPanel } from "@/components/dictation/DictationSnippets";
 import { DictationAssistantPanel } from "@/components/dictation/DictationAssistant";
+import { HotkeyTaken } from "@/components/dictation/HotkeyTaken";
+import { FastSpeechCard } from "@/components/dictation/FastSpeechCard";
 import { DictationLanguages } from "@/components/dictation/DictationLanguages";
 import { DictationTranslate } from "@/components/dictation/DictationTranslate";
 import { DictationWakeTeach } from "@/components/dictation/DictationWakeTeach";
@@ -86,11 +88,7 @@ function Stage() {
             <AlertTriangle className="size-4 shrink-0" /> Dictation works in the FireVoice desktop app, not in a browser.
           </p>
         )}
-        {desktop && config.enabled && live.hotkeyError && (
-          <p className="mt-4 flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
-            <AlertTriangle className="size-4 shrink-0" /> {live.hotkeyError}
-          </p>
-        )}
+        {desktop && config.enabled && <HotkeyTaken className="mt-4" />}
         {desktop && config.enabled && !online && (
           <p className="mt-4 flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
             <AlertTriangle className="size-4 shrink-0" /> FireVoice's voice engine is not running yet. Dictation starts working once it is.
@@ -341,6 +339,7 @@ export function DictationView() {
         <div role="tabpanel" key={tab} className="fade-up">
           {tab === "setup" && (
             <div className="flex flex-col gap-4">
+              <FastSpeechCard />
               <SettingsCard />
               <DictionaryLinkCard />
             </div>

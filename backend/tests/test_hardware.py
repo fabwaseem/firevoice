@@ -157,3 +157,19 @@ def test_engines_measured_too_slow_on_a_processor_are_not_offered_there():
 def test_spark_keeps_up_on_an_ordinary_laptop_processor():
     c = hardware.compat("kokoro", box("none", cores=8), 1.0)
     assert c["status"] == "ok" and c["est_rtf"] < 1
+
+
+def test_what_the_first_setup_takes_is_told_up_front():
+    gpu = {**hw("NVIDIA GeForce RTX 5080", 15.9), "accelerator": "cuda", "torch": False}
+    d = hardware.setup_disk(gpu, {"name": "voxcpm2"}, 103_550_141)
+    assert d["runtime"] == hardware.ENV_GB and d["engine"] == 7.0 and d["voices"] == 0.1
+    assert d["total"] == pytest.approx(sum(v for k, v in d.items() if k != "total"), abs=0.05)
+    cpu = hardware.setup_disk({**hw(None, None), "accelerator": "none", "torch": False}, {"name": "kokoro"})
+    assert 5 < cpu["total"] < 6.5 < d["total"]
+    # already installed: nothing more to come
+    assert hardware.setup_disk({**gpu, "torch": True}, {"name": "voxcpm2", "ready": True})["total"] == 0
+
+
+def test_every_engine_offered_first_has_a_known_size():
+    missing = [n for n, m in installer.MANIFESTS.items() if m.auto and not m.git and not m.repo_code and n not in installer.WEIGHTS_GB and n != "separator"]
+    assert not missing

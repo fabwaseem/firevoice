@@ -14,6 +14,9 @@ import { TrySample } from "@/components/tools/TrySample";
 import { RecentHistory } from "@/components/history/HistoryList";
 import { useReleaseOnReplace, useSessionState } from "@/stores/session";
 
+// outside the component: a conversion keeps going on other pages, and Stop must still reach it on return
+let running: AbortController | null = null;
+
 /** Voice changer: keep the words, timing and delivery of a recording, swap the voice. */
 export function VoiceChangerView() {
   const voices = useVoices();
@@ -71,12 +74,13 @@ export function VoiceChangerView() {
   const convert = async () => {
     if (!source) return;
     setBusy(true);
+    const ctrl = (running = new AbortController());
     try {
-      const r = await api.voiceChange(source.blob, source.name, voice);
+      const r = await api.voiceChange(source.blob, source.name, voice, ctrl.signal);
       setResult({ blob: r.blob, url: URL.createObjectURL(r.blob), duration: r.duration });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!ctrl.signal.aborted) toast.error(errMessage(e));
     } finally {
       setBusy(false);
     }
@@ -127,6 +131,7 @@ export function VoiceChangerView() {
           </NativeSelect>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="primary" leading={<Wand2 className="size-4" />} onClick={convert} disabled={!source || busy} loading={busy}>Change voice</Button>
+            {busy && <Button variant="outline" leading={<Square className="size-4" />} onClick={() => running?.abort()}>Stop</Button>}
             <ActionHint>{!source ? "Choose a file or record yourself first." : null}</ActionHint>
           </div>
           {result && (

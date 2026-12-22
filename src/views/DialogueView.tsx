@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { VoiceOptions } from "@/components/voices/VoiceOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Timer, Users } from "@/components/icons";
+import { Download, FileText, Lightbulb, MessagesSquare, Play, Search, Square, Timer, Users } from "@/components/icons";
 import { api } from "@/lib/api/client";
 import { errMessage, useHealth, useStyles, useVoices, useEngines } from "@/lib/api/hooks";
 import type { DialogueMix } from "@/lib/api/types";
@@ -23,13 +23,16 @@ Narrator: He did not keep it short.`;
 
 type Cast = Record<string, { voice?: string; style?: string }>;
 
+// outside the component: a render keeps going on other pages, and Stop must still reach it on return
+let running: AbortController | null = null;
+
 /** Multi-speaker scripts: one line per turn as "Name: text"; every speaker keeps their own voice. */
 export function DialogueView() {
   const voices = useVoices();
   const styles = useStyles();
   const studioEngine = useStudio((s) => s.engine);
   const qc = useQueryClient();
-  const [script, setScript] = useState(() => localStorage.getItem("firevoice.dialogue") || EXAMPLE);   // a ready example on first visit
+  const [script, setScript] = useSessionState("dialogue.script", () => localStorage.getItem("firevoice.dialogue") || EXAMPLE);   // a ready example on first visit
   const [speakers, setSpeakers] = useSessionState<string[]>("dialogue.speakers", []);
   const [cast, setCast] = useSessionState<Cast>("dialogue.cast", {});
   const [turnsCount, setTurnsCount] = useSessionState("dialogue.turnsCount", 0);
@@ -89,12 +92,13 @@ export function DialogueView() {
 
   const render = async () => {
     setBusy("render");
+    const ctrl = (running = new AbortController());
     try {
-      const r = await api.dialogue({ ...body(), format: "mp3" });
+      const r = await api.dialogue({ ...body(), format: "mp3" }, ctrl.signal);
       setResult({ ...r, url: URL.createObjectURL(r.blob) });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!ctrl.signal.aborted) toast.error(errMessage(e));
     } finally {
       setBusy(null);
     }
@@ -102,10 +106,11 @@ export function DialogueView() {
 
   const downloadZip = async () => {
     setBusy("zip");
+    const ctrl = (running = new AbortController());
     try {
-      await saveBlob(await api.dialogueZip({ ...body(), format: "wav" }), "dialogue.zip");
+      await saveBlob(await api.dialogueZip({ ...body(), format: "wav" }, ctrl.signal), "dialogue.zip");
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!ctrl.signal.aborted) toast.error(errMessage(e));
     } finally {
       setBusy(null);
     }
@@ -174,6 +179,7 @@ export function DialogueView() {
           <Button className="mt-3" variant="primary" leading={<Play className="size-4" />} onClick={render} disabled={!speakers.length || !!busy} loading={busy === "render"}>
             Render dialogue
           </Button>
+          {busy && <Button className="ml-2 mt-3" variant="outline" leading={<Square className="size-4" />} onClick={() => running?.abort()}>Stop</Button>}
           {result && (
             <div className="mt-4 space-y-2">
               <AudioPlayer ref={player} autoPlay src={result.url} label="Dialogue" onTimeUpdate={setNow} onDownload={() => void saveBlob(result.blob, "dialogue.mp3")} />

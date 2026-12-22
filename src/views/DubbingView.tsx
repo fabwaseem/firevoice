@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { VoiceOptions } from "@/components/voices/VoiceOptions";
-import { Download, FileAudio, Globe, Languages, Mic2, Music, Upload, X } from "@/components/icons";
+import { Download, FileAudio, Globe, Languages, Mic2, Music, X } from "@/components/icons";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, downloadFile } from "@/lib/api/client";
@@ -10,6 +10,7 @@ import type { DubLine } from "@/lib/api/types";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ActionHint, AudioPlayer, Badge, Button, Card, Label, NativeSelect, ProgressBar, Switch } from "@/components/ui";
 import { TrySample } from "@/components/tools/TrySample";
+import { DropZone } from "@/components/tools/ToolLayout";
 import { useSessionState } from "@/stores/session";
 
 const NAMES: Record<string, string> = {
@@ -84,12 +85,7 @@ export function DubbingView() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <h3 className="mb-3 text-[14px] font-semibold text-ink flex items-center gap-2"><FileAudio className="size-4 shrink-0 text-faint" />Original</h3>
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-2 px-4 py-8 text-center hover:border-fire">
-            <Upload className="size-6 text-fire" />
-            <span className="text-[13.5px] font-medium text-ink">{file ? file.name : "Choose a recording or video"}</span>
-            <span className="text-[12px] text-faint">{file ? `${(file.size / 1e6).toFixed(1)} MB` : "audio or video, any format"}</span>
-            <input type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <DropZone file={file} onFile={setFile} />
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-faint">
             Nothing to hand?
             <TrySample name="speech.mp3" onFile={setFile} label="One speaker" />

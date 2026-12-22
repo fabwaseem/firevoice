@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Loader2, Sparkles } from "@/components/icons";
 import { toast } from "sonner";
-import { authHeaders, url } from "@/lib/api/client";
+import { url } from "@/lib/api/client";
 
 /** Sample recordings that ship with the backend (GET /api/v1/samples): speech.mp3, conversation.mp3, speech-with-music.mp3. */
 export type SampleName = "speech.mp3" | "conversation.mp3" | "speech-with-music.mp3";
 
 export async function sampleFile(name: SampleName): Promise<File> {
-  const r = await fetch(url(`/api/v1/samples/${name}`), { headers: authHeaders() });
+  const r = await fetch(url(`/api/v1/samples/${name}`));
   if (!r.ok) throw new Error("This sample is not available. Restart or update FireVoice, then try again.");
   return new File([await r.blob()], name, { type: "audio/mpeg" });
 }

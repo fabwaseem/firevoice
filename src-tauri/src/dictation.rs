@@ -71,7 +71,6 @@ pub struct Config {
     #[ts(type = "Record<string, unknown>")]
     pub extra: serde_json::Value,
     pub server: String,
-    pub token: String,
 }
 
 impl Default for Config {
@@ -96,7 +95,6 @@ impl Default for Config {
             wake: false,
             extra: serde_json::Value::Null,
             server: "http://127.0.0.1:8787".into(),
-            token: String::new(),
         }
     }
 }
@@ -204,6 +202,8 @@ pub struct Status {
     hotkey: String,
     /// why the hotkey could not be registered (another program has it, or it is not a valid combination)
     hotkey_error: Option<String>,
+    /// when the key combination is taken: one that is free, to offer instead
+    hotkey_free: Option<String>,
     active: bool,
 }
 
@@ -228,17 +228,27 @@ struct Spot {
     y: f64,
 }
 
+/// Show a window that never takes the mouse. The order matters on Linux: a GTK window that has not been shown yet has
+/// nothing to let clicks through, and asking for it then ends the whole app (tao unwraps the missing window; it did so
+/// at the first dictation up to 2.1.1). Elsewhere it is click-through before it appears.
+fn show_click_through(w: &tauri::WebviewWindow) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = w.set_ignore_cursor_events(true);
+    let _ = w.show();
+    #[cfg(target_os = "linux")]
+    let _ = w.set_ignore_cursor_events(true);
+}
+
 /// The first-dictation guide: a see-through window over the whole screen that dims everything but a circle around
 /// the pill. It never takes the mouse or the keyboard, and it sits under the pill (it is shown first).
 fn show_spotlight(app: &AppHandle, m: &tauri::Monitor, cx: i32, cy: i32) {
     let Some(s) = app.get_webview_window("spotlight") else { return };
-    let _ = s.set_ignore_cursor_events(true);
     let (pos, size, scale) = (m.position(), m.size(), m.scale_factor());
     let _ = s.set_position(PhysicalPosition::new(pos.x, pos.y));
     let _ = s.set_size(PhysicalSize::new(size.width, size.height));
     let _ = s.set_position(PhysicalPosition::new(pos.x, pos.y));
     let _ = app.emit_to("spotlight", "spotlight", Spot { x: (cx - pos.x) as f64 / scale, y: (cy - pos.y) as f64 / scale });
-    let _ = s.show();
+    show_click_through(&s);
 }
 
 /// The guide window (a full web page, ~30-80 MB) is only needed until the first dictation, but tauri.conf.json makes it
@@ -292,7 +302,6 @@ fn hide_spotlight_later(app: &AppHandle, after: Duration) {
 /// `spotlight`, the first-dictation guide comes up around it.
 fn show_overlay(app: &AppHandle, spotlight: bool) {
     let Some(w) = app.get_webview_window("dictation") else { return };
-    let _ = w.set_ignore_cursor_events(true);
     let monitor = app
         .cursor_position()
         .ok()
@@ -316,7 +325,7 @@ fn show_overlay(app: &AppHandle, spotlight: bool) {
             show_spotlight(app, &m, x + size.width as i32 / 2, y + size.height as i32 - (34.0 * m.scale_factor()) as i32);
         }
     }
-    let _ = w.show();
+    show_click_through(&w);
 }
 
 /// Hide the overlay a moment after a dictation ends, unless another one has started by then.
@@ -423,7 +432,14 @@ fn input_device(name: &str) -> Result<cpal::Device, String> {
 /// (there is always some noise); macOS gives exactly that, and no error, when FireVoice is not allowed to use it.
 static MIC_HEARD: AtomicBool = AtomicBool::new(false);
 
-/// Read the microphone until `stop`: 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
+/// Whether a microphone error ends the recording. A gap in the sound or a change of route does not; an unplugged or
+/// switched-off microphone does.
+fn mic_is_gone(kind: cpal::ErrorKind) -> bool {
+    use cpal::ErrorKind::*;
+    !matches!(kind, Xrun | DeviceChanged | RealtimeDenied | DeviceBusy)
+}
+
+/// Read the microphone until `stop`, or until it is gone (the channel then closes): 16-bit mono pieces go to `audio`, the loudness of the latest piece to `level`.
 /// -> the rate of what is sent. The stream lives on its own thread (it cannot move between threads).
 fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedSender<Vec<u8>>, level: Arc<AtomicU32>) -> Result<u32, String> {
     MIC_HEARD.store(false, Ordering::Relaxed);
@@ -432,11 +448,26 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
     thread::Builder::new()
         .name("firevoice-mic".into())
         .spawn(move || {
+            let gone = Arc::new(AtomicBool::new(false));
             let open = || -> Result<(cpal::Stream, u32), String> {
                 let device = input_device(&name)?;
                 let cfg = device.default_input_config().map_err(|e| format!("The microphone could not be opened ({e})."))?;
                 let (mut mix, rate) = Downmix::new(cfg.channels() as usize, cfg.sample_rate(), boost);
-                let fail = |e| log::error!("dictation: microphone error: {e}");
+                let (gone, mut gaps) = (gone.clone(), 0u32);
+                let fail = move |e: cpal::Error| {
+                    if mic_is_gone(e.kind()) {
+                        log::error!("dictation: the microphone stopped: {e}");
+                        gone.store(true, Ordering::Relaxed);
+                    } else if e.kind() == cpal::ErrorKind::Xrun {
+                        // a few milliseconds missed while the computer was busy: common, so said once per recording
+                        gaps += 1;
+                        if gaps == 1 {
+                            log::info!("dictation: a short gap in the microphone's sound (the computer was busy)");
+                        }
+                    } else {
+                        log::info!("dictation: microphone: {e}");
+                    }
+                };
                 let mut send = move |frames: &mut dyn Iterator<Item = f32>| {
                     let mut out = Vec::with_capacity(512);
                     let rms = mix.push(frames, &mut out);
@@ -469,7 +500,7 @@ fn start_mic(name: String, boost: bool, stop: Arc<AtomicBool>, audio: UnboundedS
             match open() {
                 Ok((stream, rate)) => {
                     let _ = ready_tx.send(Ok(rate));
-                    while !stop.load(Ordering::Relaxed) {
+                    while !stop.load(Ordering::Relaxed) && !gone.load(Ordering::Relaxed) {
                         thread::sleep(Duration::from_millis(15));
                     }
                     drop(stream);
@@ -789,14 +820,14 @@ fn grab_selection() -> String {
 
 // ---------------------------------------------------------------------------------------------- one dictation
 
-fn ws_url(server: &str, token: &str, route: &str) -> String {
+fn ws_url(server: &str, route: &str) -> String {
     let base = server.trim_end_matches('/');
     let base = if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
     } else {
         format!("ws://{}", base.strip_prefix("http://").unwrap_or(base))
     };
-    if token.is_empty() { format!("{base}/api/v1/{route}") } else { format!("{base}/api/v1/{route}?token={token}") }
+    format!("{base}/api/v1/{route}")
 }
 
 #[derive(Deserialize, Debug)]
@@ -846,7 +877,7 @@ async fn run(
     };
     let _mic = StopMic { flag: mic_stop.clone(), armed: true };
 
-    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, &cfg.token, "dictate")))
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, "dictate")))
         .await
         .map_err(|_| engine_down.to_string())?
         .map_err(|e| {
@@ -880,11 +911,16 @@ async fn run(
     let mut typed = String::new();
     // hands-free (wake phrase): when the speaker has gone quiet, the dictation ends by itself
     let mut quiet = Quiet::new();
+    let mut mic_gone = false;
     loop {
         tokio::select! {
-            chunk = audio_rx.recv(), if stopping.is_none() => {
+            chunk = audio_rx.recv(), if stopping.is_none() && !mic_gone => {
                 if let Some(c) = chunk {
                     tx.send(Message::Binary(c.into())).await.map_err(|_| engine_down.to_string())?;
+                } else {
+                    // unplugged or switched off: finish now, so what was said until then is written
+                    mic_gone = true;
+                    stop.store(true, Ordering::Relaxed);
                 }
             }
             msg = rx.next() => {
@@ -910,6 +946,9 @@ async fn run(
                             m.text
                         };
                         if text.trim().is_empty() {
+                            if mic_gone {
+                                return Err("The microphone was disconnected. Check it, or choose another one on the Dictation page.".into());
+                            }
                             return Ok(None);
                         }
                         // a space after it, so the next dictation (or typing) does not run into this one
@@ -1235,7 +1274,7 @@ fn ensure_wake(app: &AppHandle) {
 /// streamed until the phrase is heard. -> the open microphone and what followed the phrase, or None when told to quit.
 async fn listen_for_wake(app: &AppHandle, quit: &Arc<AtomicBool>) -> Result<Option<Handoff>, String> {
     let cfg = lock(&app.state::<Dictation>().config).clone();
-    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, &cfg.token, "wake")))
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, "wake")))
         .await
         .map_err(|_| "the voice engine did not answer".to_string())?
         .map_err(|e| format!("the voice engine is not reachable ({e})"))?;
@@ -1297,10 +1336,22 @@ async fn listen_for_wake(app: &AppHandle, quit: &Arc<AtomicBool>) -> Result<Opti
     }
 }
 
-fn status(app: &AppHandle, hotkey_error: Option<String>) -> Status {
+/// What to offer when the dictation keys are taken by another program, likeliest first.
+const OTHER_HOTKEYS: &[&str] = if cfg!(target_os = "macos") {
+    &["Ctrl+Alt+Space", "Ctrl+Shift+KeyD", "Ctrl+Shift+F9"]
+} else {
+    &["Ctrl+Alt+KeyD", "Ctrl+Alt+KeyJ", "Ctrl+Shift+F9", "Ctrl+Shift+Space"]
+};
+
+/// The first of them that is not one of `used` and that `free` accepts.
+fn other_hotkey(used: &[&str], mut free: impl FnMut(&str) -> bool) -> Option<String> {
+    OTHER_HOTKEYS.iter().find(|k| !used.iter().any(|u| u.trim().eq_ignore_ascii_case(k)) && free(k)).map(|k| k.to_string())
+}
+
+fn status(app: &AppHandle, hotkey_error: Option<String>, hotkey_free: Option<String>) -> Status {
     let st = app.state::<Dictation>();
     let cfg = lock(&st.config);
-    Status { enabled: cfg.enabled, hotkey: cfg.hotkey.clone(), hotkey_error, active: lock(&st.session).is_some() }
+    Status { enabled: cfg.enabled, hotkey: cfg.hotkey.clone(), hotkey_error, hotkey_free, active: lock(&st.session).is_some() }
 }
 
 /// Take the settings from the web side and (re)register the hotkey.
@@ -1311,12 +1362,20 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
         let _ = shortcuts.unregister(old.as_str());
     }
     let mut error = None;
+    let mut other = None;
     if config.enabled && !config.hotkey.trim().is_empty() {
         match shortcuts.on_shortcut(config.hotkey.as_str(), |app, _shortcut, event| on_hotkey(app, event.state, false)) {
             Ok(()) => lock(&st.hotkeys).push(config.hotkey.clone()),
             Err(e) => {
                 log::warn!("dictation: cannot register {}: {e}", config.hotkey);
                 error = Some("This key combination is taken by another program, or cannot be used. Choose another one.".to_string());
+                other = other_hotkey(&[&config.hotkey, &config.command_hotkey], |k| {
+                    let free = shortcuts.register(k).is_ok();
+                    if free {
+                        let _ = shortcuts.unregister(k);
+                    }
+                    free
+                });
             }
         }
     }
@@ -1335,8 +1394,8 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
     }
     let restart_wake = {
         let old = lock(&st.config);
-        (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server, &old.token)
-            != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server, &config.token)
+        (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server)
+            != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server)
     };
     sync_guide_window(&app, config.spotlight);
     *lock(&st.config) = config;
@@ -1344,7 +1403,7 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
         stop_wake(&app);
         ensure_wake(&app);
     }
-    status(&app, error)
+    status(&app, error, other)
 }
 
 #[tauri::command]
@@ -1369,4 +1428,25 @@ pub fn stays_in_tray(app: &AppHandle) -> bool {
     let st = app.state::<Dictation>();
     let cfg = lock(&st.config);
     cfg.enabled && cfg.keep_in_tray
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_taken_hotkey_gets_a_free_one_offered() {
+        assert_eq!(other_hotkey(&["Ctrl+Alt+F1"], |_| true).as_deref(), Some(OTHER_HOTKEYS[0]));
+        assert_eq!(other_hotkey(&[], |k| k == OTHER_HOTKEYS[2]).as_deref(), Some(OTHER_HOTKEYS[2]));
+        // never the keys that just failed, nor the command mode's
+        assert_eq!(other_hotkey(&[&OTHER_HOTKEYS[0].to_lowercase(), OTHER_HOTKEYS[1]], |_| true).as_deref(), Some(OTHER_HOTKEYS[2]));
+        assert_eq!(other_hotkey(&[], |_| false), None);
+    }
+
+    #[test]
+    fn only_a_lost_microphone_ends_a_recording() {
+        use cpal::ErrorKind::*;
+        assert!(mic_is_gone(DeviceNotAvailable) && mic_is_gone(StreamInvalidated) && mic_is_gone(PermissionDenied));
+        assert!(!mic_is_gone(Xrun) && !mic_is_gone(DeviceChanged) && !mic_is_gone(RealtimeDenied));
+    }
 }

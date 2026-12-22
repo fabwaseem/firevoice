@@ -1,16 +1,19 @@
-import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Dices, Music, PenLine, Sparkles, Timer, Waves } from "@/components/icons";
+import { Dices, Music, PenLine, Sparkles, Square, Timer, Waves } from "@/components/icons";
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errMessage, useEngines } from "@/lib/api/hooks";
 import { usePlayer } from "@/stores/player";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { InstallHere } from "@/components/engines/InstallPanel";
 import { RecentHistory } from "@/components/history/HistoryList";
 import { Badge, Button, Card, Label, Segmented } from "@/components/ui";
 import { useSessionState } from "@/stores/session";
 
 type Kind = "sfx" | "music";
+
+// outside the component: a render keeps going on other pages, and Stop must still reach it on return
+let running: AbortController | null = null;
 
 const IDEAS: Record<Kind, string[]> = {
   sfx: ["ocean waves crashing on a beach", "a wooden door creaking open slowly", "a campfire crackling at night, crickets", "a thunderstorm with heavy rain", "footsteps on a stone floor"],
@@ -19,7 +22,6 @@ const IDEAS: Record<Kind, string[]> = {
 
 /** Sound effects, ambience and music from a description (Crackle, Bonfire). Everything made is kept in History. */
 export function SoundView() {
-  const navigate = useNavigate();
   const engines = useEngines("sfx");
   const [kind, setKind] = useSessionState<Kind>("sound.kind", "sfx");
   const [prompt, setPrompt] = useSessionState("sound.prompt", IDEAS.sfx[0]);
@@ -34,14 +36,15 @@ export function SoundView() {
   const make = async () => {
     if (!prompt.trim()) return toast.error("Describe the sound first");
     setBusy(true);
+    const ctrl = (running = new AbortController());
     try {
-      const r = await api.sound({ prompt: prompt.trim(), kind, duration: seconds, seed: seed ? Number(seed) : undefined });
+      const r = await api.sound({ prompt: prompt.trim(), kind, duration: seconds, seed: seed ? Number(seed) : undefined }, ctrl.signal);
       // play it from History, where it is kept (the response itself is only needed when nothing was saved)
       const src = r.historyId ? api.historyAudioUrl({ id: r.historyId }) : URL.createObjectURL(r.blob);
       load({ id: r.historyId ? `history:${r.historyId}:audio` : `sound-${Date.now()}`, title: prompt.trim(), subtitle: kind === "music" ? "Music" : "Sound effect", src, href: "/sound" });
       void qc.invalidateQueries({ queryKey: ["history"] });
     } catch (e) {
-      toast.error(errMessage(e));
+      if (!ctrl.signal.aborted) toast.error(errMessage(e));
     } finally {
       setBusy(false);
     }
@@ -75,13 +78,9 @@ export function SoundView() {
           </p>
         )}
         {engine && !engine.ready && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-[13px] text-muted">
-            <span>
-              <span className="font-medium text-ink">{engine.title} is not installed yet.</span> It is a one-time download of about 3 GB.
-            </span>
-            <Button size="sm" variant="outline" onClick={() => navigate("/engines")}>
-              Install from Engines
-            </Button>
+          <div className="mt-3 rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] text-muted">
+            <span className="font-medium text-ink">{engine.title} is not installed yet.</span> It downloads once, then works offline.
+            <InstallHere engine={engine} />
           </div>
         )}
         <div className="mt-4">
@@ -104,7 +103,7 @@ export function SoundView() {
             ))}
           </div>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+        <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_160px_auto_auto] sm:items-end">
           <div>
             <Label htmlFor="snd-len" hint={seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")} min` : `${seconds}s`} icon={<Timer />}>Length</Label>
             <input id="snd-len" type="range" min={1} max={kind === "music" ? 180 : 30} step={kind === "music" ? 1 : 0.5} value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className="w-full accent-[var(--fire)]" />
@@ -113,10 +112,11 @@ export function SoundView() {
             <Label htmlFor="snd-seed" hint="optional" icon={<Dices />}>Seed</Label>
             <input id="snd-seed" inputMode="numeric" placeholder="New each time" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ""))} className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-fire" />
           </div>
-          {/* when the engine is missing, the notice at the top of the card says so and links to Engines */}
+          {/* when the engine is missing, the notice at the top of the card says so and installs it */}
           <Button variant="primary" leading={<Sparkles className="size-4" />} loading={busy} disabled={!engine?.ready} onClick={make}>
             Make it
           </Button>
+          {busy && <Button variant="outline" leading={<Square className="size-4" />} onClick={() => running?.abort()}>Stop</Button>}
         </div>
       </Card>
 

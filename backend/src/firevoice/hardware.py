@@ -330,7 +330,21 @@ def _extra_disk_gb(e: dict) -> float:
     from . import installer
     m = installer.MANIFESTS.get(e["name"])
     own = 0.0 if (m is None or m.venv is None) else (m.venv_gb if m.torch and m.torch != "2.11.0" else min(m.venv_gb, 2.0))
-    return own + float(e.get("weights_gb") or 3.0)
+    return own + installer.WEIGHTS_GB.get(e["name"], 3.0)
+
+
+SPEECH_GB = 1.7          # the speech model that checks every render (large-v3-turbo)...
+SPEECH_GB_CPU = 0.2      # ...and the small one used without an NVIDIA card
+
+
+def setup_disk(hw: dict, engine: dict, library_bytes: float = 0.0) -> dict:
+    """What finishing the first setup still adds to the disk, in GB: {"runtime", "engine", "speech", "voices", "total"}.
+    Rounded up to what a person can plan with; what is already installed counts as nothing."""
+    cuda = hw.get("accelerator", "cuda" if hw.get("gpu") else "none") == "cuda"
+    out = {"runtime": 0.0 if hw.get("torch", True) else (ENV_GB if cuda else ENV_GB_CPU),
+           "engine": 0.0 if engine.get("ready") else round(_extra_disk_gb(engine), 1),
+           "speech": 0.0 if engine.get("ready") else (SPEECH_GB if cuda else SPEECH_GB_CPU), "voices": round(library_bytes / 1e9, 1)}
+    return {**out, "total": round(sum(out.values()), 1)}
 
 
 def choose(hw: dict, engines: list[dict]) -> tuple[Optional[dict], list[dict]]:
