@@ -564,7 +564,7 @@ export interface STTResult {
   segments?: { start: number; end: number; text: string; speaker?: string }[];
 }
 
-export type JobKind = "tts" | "batch" | "design" | "previews" | "project" | "style_refs" | "dialogue" | "install" | "dub" | "voices";
+export type JobKind = "tts" | "batch" | "design" | "previews" | "project" | "style_refs" | "dialogue" | "install" | "dub" | "voices" | "writer" | "fast_speech";
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface Job {
@@ -782,6 +782,16 @@ export interface DictationHistory {
   total: number;
   words: number;
   seconds: number;
+}
+
+/** The optional faster model for English dictation (without an NVIDIA card). */
+export interface FastSpeech {
+  name: string;
+  installed: boolean;
+  size_gb: number;
+  /** it helps on this computer; otherwise suits_reason says why not */
+  suits: boolean;
+  suits_reason: string;
 }
 
 /** Dictation's writing assistant (a small writing model on this computer). */

@@ -9,6 +9,7 @@ import { DictionaryLinkCard } from "@/components/dictation/DictationVocabulary";
 import { useNavigate } from "react-router";
 import { DictationSnippetsPanel } from "@/components/dictation/DictationSnippets";
 import { DictationAssistantPanel } from "@/components/dictation/DictationAssistant";
+import { FastSpeechCard } from "@/components/dictation/FastSpeechCard";
 import { DictationLanguages } from "@/components/dictation/DictationLanguages";
 import { DictationTranslate } from "@/components/dictation/DictationTranslate";
 import { DictationWakeTeach } from "@/components/dictation/DictationWakeTeach";
@@ -341,6 +342,7 @@ export function DictationView() {
         <div role="tabpanel" key={tab} className="fade-up">
           {tab === "setup" && (
             <div className="flex flex-col gap-4">
+              <FastSpeechCard />
               <SettingsCard />
               <DictionaryLinkCard />
             </div>

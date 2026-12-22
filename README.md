@@ -143,4 +143,6 @@ security problems privately as described in [SECURITY.md](SECURITY.md).
 FireVoice is released under the [MIT License](LICENSE).
 
 The speech models FireVoice downloads are made by others and keep their own licenses; some are for non-commercial use
-only. The Engines page and the [engine's README](backend/README.md) list each one.
+only. The Engines page and the [engine's README](backend/README.md) list each one. Faster English dictation uses
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), converted to ONNX by
+[istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).

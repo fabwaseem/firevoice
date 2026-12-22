@@ -29,8 +29,8 @@ from typing import Iterator, Optional
 from .core.brands import name_of
 
 TERMINAL = ("done", "failed", "cancelled")
-KINDS = ("tts", "batch", "design", "previews", "project", "style_refs", "dialogue", "install", "dub", "voices", "writer")
-OWN_THREAD = ("install", "voices", "writer")   # long, GPU-free work that must not hold up renders queued behind it
+KINDS = ("tts", "batch", "design", "previews", "project", "style_refs", "dialogue", "install", "dub", "voices", "writer", "fast_speech")
+OWN_THREAD = ("install", "voices", "writer", "fast_speech")   # long, GPU-free work that must not hold up renders queued behind it
 
 
 @dataclass
@@ -202,6 +202,11 @@ class JobManager:
             if busy:
                 raise FireVoiceError("conflict", f"the writing assistant is already being installed (job {busy[0].id})")
             title = title or "install the writing assistant"
+        elif kind == "fast_speech":
+            busy = [x for x in self.jobs.values() if x.kind == "fast_speech" and x.status not in TERMINAL]
+            if busy:
+                raise FireVoiceError("conflict", f"faster dictation is already being installed (job {busy[0].id})")
+            title = title or "install faster dictation"
         job = Job(id=time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6], kind=kind, title=title, payload=payload, owner=os.getpid())
         with self.lock:
             self.jobs[job.id] = job
@@ -611,11 +616,20 @@ class JobManager:
 
     def _run_writer(self, j: Job, cancel: threading.Event) -> None:
         """Download dictation's writing model (dictation_ai.install)."""
-        from . import dictation_ai, installer
+        from . import dictation_ai
+        self._download_job(j, cancel, dictation_ai.install)
+
+    def _run_fast_speech(self, j: Job, cancel: threading.Event) -> None:
+        """Download the faster model for English dictation (fast_speech.install)."""
+        from . import fast_speech
+        self._download_job(j, cancel, fast_speech.install)
+
+    def _download_job(self, j: Job, cancel: threading.Event, install) -> None:
+        from . import installer
         from .service import FireVoiceError
         from .types import Cancelled
         try:
-            j.result = dictation_ai.install(lambda done, total, msg: self._progress(j, done, max(total, 1), msg), cancel)
+            j.result = install(lambda done, total, msg: self._progress(j, done, max(total, 1), msg), cancel)
         except installer.InstallCancelled:
             raise Cancelled("cancelled")
         except installer.InstallError as e:

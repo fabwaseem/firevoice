@@ -1,6 +1,6 @@
 import { useSettings } from "@/stores/settings";
 import type { DictationAssistant, DictationHistory, DictationReplacement, DictationSnippet, DictationVocabulary, HistoryItem, HistoryKind, Stats, WakeTeaching } from "./types";
-import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueMix, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, DocumentScript, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSResult, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
+import type { ApiErrorBody, AudiobookCheck, ChapterEdit, ClipCheck, ConsentRecord, DesignBatch, DialogueParse, DialogueMix, DialogueResult, DictRule, DictRuleInput, DictView, Engine, Health, InstallPlan, Job, JobEvent, JobKind, DocumentScript, FastSpeech, KeptRender, Options, PathSettingKey, PathsReport, Project, ProjectSummary, QualityReport, STTResult, SetupReport, StreamEvent, Style, SystemInfo, TTSJson, TTSResult, TTSRequest, Voice, VoiceCollection, VoiceLibraryStatus, WatermarkResult, WordTime } from "./types";
 import { rememberEngineNames } from "@/lib/engineNames";
 import { saveBlob } from "@/lib/audio";
 import { DEFAULT_SERVER, normaliseServerUrl } from "@/stores/settings";
@@ -159,6 +159,9 @@ export const api = {
     request<Engine>(`/api/v1/engines/${encodeURIComponent(name)}/load`, { method: "POST", body: json(workers ? { workers } : {}), timeoutMs: 20 * 60_000 }),
   // the speech model that checks every render (and types dictation): about 1.6 GB, fetched the first time it is used
   // dictation: your words, replacements, snippets and the history (kept by the server)
+  fastSpeech: () => request<FastSpeech>("/api/v1/dictation/fast-speech"),
+  installFastSpeech: () => request<Job>("/api/v1/dictation/fast-speech/install", { method: "POST" }),
+  removeFastSpeech: () => request<FastSpeech>("/api/v1/dictation/fast-speech", { method: "DELETE" }),
   dictationAssistant: () => request<DictationAssistant>("/api/v1/dictation/assistant"),
   installAssistant: () => request<Job>("/api/v1/dictation/assistant/install", { method: "POST" }),
   removeAssistant: () => request<DictationAssistant>("/api/v1/dictation/assistant", { method: "DELETE" }),

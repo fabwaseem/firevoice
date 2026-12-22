@@ -1155,6 +1155,22 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         dictation_ai.unload()
         return dictation_ai.status()
 
+    @app.get("/api/v1/dictation/fast-speech", dependencies=deps, tags=["stt"])
+    def fast_speech_status():
+        """The optional faster model for English dictation without an NVIDIA card. -> {"name", "installed", "size_gb",
+        "suits", "suits_reason"}"""
+        from . import fast_speech
+        return fast_speech.status()
+
+    @app.post("/api/v1/dictation/fast-speech/install", dependencies=deps, tags=["stt"], status_code=202)
+    def fast_speech_install():
+        """Download it (a job; follow it at /api/v1/jobs/{id}). The next dictation uses it."""
+        return svc.jobs.submit("fast_speech", {})
+
+    @app.delete("/api/v1/dictation/fast-speech", dependencies=deps, tags=["stt"])
+    def fast_speech_remove():
+        return svc.fast_speech_remove()
+
     @app.get("/api/v1/dictation/vocabulary", dependencies=deps, tags=["stt"])
     def dictation_vocabulary():
         """The words dictation expects (your dictionary), what it puts instead of a misheard form, and your snippets.

@@ -538,13 +538,44 @@ class FireVoice:
         an NVIDIA card) and this dictation may be in another language; then a small multilingual one (loaded once)."""
         a = self.aligner()
         english_only = (language == "en") or (not language and languages and all(str(x) == "en" for x in languages))
-        if not str(getattr(a, "model_name", "")).endswith(".en") or english_only:
+        if not str(getattr(a, "model_name", "")).endswith(".en"):
             return a
+        if english_only:
+            return self._with_fast_speech(a)
         with self._aligner_lock:
             if getattr(self, "_ml_aligner", None) is None:
                 from .asr import FasterWhisperAligner
                 self._ml_aligner = FasterWhisperAligner("small", device="cpu", concurrency=2, language=None)
-            return self._ml_aligner
+        return self._with_fast_speech(self._ml_aligner)
+
+    _fast_speech = None
+
+    def _with_fast_speech(self, whisper):
+        """The Whisper model given, with English handed to the faster model when that is installed (fast_speech.py)."""
+        from . import fast_speech
+        if not fast_speech.installed():
+            return whisper
+        if not str(getattr(whisper, "model_name", "")).endswith(".en"):
+            from .hardware import _ram_gb
+            ram = _ram_gb()
+            if ram is not None and ram < fast_speech.MIN_RAM_GB_MIXED:
+                return whisper
+        with self._aligner_lock:
+            if self._fast_speech is None:
+                try:
+                    self._fast_speech = fast_speech.Parakeet()
+                except Exception:  # noqa: BLE001  (a damaged download must not cost the dictation)
+                    import logging
+                    logging.getLogger("firevoice").exception("fast dictation could not be loaded; Whisper is used")
+                    return whisper
+            return fast_speech.WithWhisper(self._fast_speech, whisper)
+
+    def fast_speech_remove(self) -> dict:
+        from . import fast_speech
+        with self._aligner_lock:
+            self._fast_speech = None
+        fast_speech.uninstall()
+        return fast_speech.status()
 
     def _fold_dictation_words(self) -> None:
         """One dictionary for everything: words and replacements that were kept for dictation alone move into it."""
