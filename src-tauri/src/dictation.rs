@@ -228,17 +228,27 @@ struct Spot {
     y: f64,
 }
 
+/// Show a window that never takes the mouse. The order matters on Linux: a GTK window that has not been shown yet has
+/// nothing to let clicks through, and asking for it then ends the whole app (tao unwraps the missing window; it did so
+/// at the first dictation up to 2.1.1). Elsewhere it is click-through before it appears.
+fn show_click_through(w: &tauri::WebviewWindow) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = w.set_ignore_cursor_events(true);
+    let _ = w.show();
+    #[cfg(target_os = "linux")]
+    let _ = w.set_ignore_cursor_events(true);
+}
+
 /// The first-dictation guide: a see-through window over the whole screen that dims everything but a circle around
 /// the pill. It never takes the mouse or the keyboard, and it sits under the pill (it is shown first).
 fn show_spotlight(app: &AppHandle, m: &tauri::Monitor, cx: i32, cy: i32) {
     let Some(s) = app.get_webview_window("spotlight") else { return };
-    let _ = s.set_ignore_cursor_events(true);
     let (pos, size, scale) = (m.position(), m.size(), m.scale_factor());
     let _ = s.set_position(PhysicalPosition::new(pos.x, pos.y));
     let _ = s.set_size(PhysicalSize::new(size.width, size.height));
     let _ = s.set_position(PhysicalPosition::new(pos.x, pos.y));
     let _ = app.emit_to("spotlight", "spotlight", Spot { x: (cx - pos.x) as f64 / scale, y: (cy - pos.y) as f64 / scale });
-    let _ = s.show();
+    show_click_through(&s);
 }
 
 /// The guide window (a full web page, ~30-80 MB) is only needed until the first dictation, but tauri.conf.json makes it
@@ -292,7 +302,6 @@ fn hide_spotlight_later(app: &AppHandle, after: Duration) {
 /// `spotlight`, the first-dictation guide comes up around it.
 fn show_overlay(app: &AppHandle, spotlight: bool) {
     let Some(w) = app.get_webview_window("dictation") else { return };
-    let _ = w.set_ignore_cursor_events(true);
     let monitor = app
         .cursor_position()
         .ok()
@@ -316,7 +325,7 @@ fn show_overlay(app: &AppHandle, spotlight: bool) {
             show_spotlight(app, &m, x + size.width as i32 / 2, y + size.height as i32 - (34.0 * m.scale_factor()) as i32);
         }
     }
-    let _ = w.show();
+    show_click_through(&w);
 }
 
 /// Hide the overlay a moment after a dictation ends, unless another one has started by then.
