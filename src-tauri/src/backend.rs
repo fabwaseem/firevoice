@@ -546,6 +546,8 @@ fn spawn(app: &AppHandle, st: &Backend, preferred: u16) -> Result<(), String> {
         // the token goes in the environment, which only this user can read, not on the command line, which every
         // user of the computer can see
         .env("FIREVOICE_API_KEY", &token)
+        // where that token is kept: the connector for AI assistants reads it there (backend/src/firevoice/connect.py)
+        .env("FIREVOICE_TOKEN_FILE", token_path(app))
         // the server stops by itself when this app is gone, even if it crashed and never called stop()
         .env("FIREVOICE_PARENT_PID", std::process::id().to_string())
         .env("FIREVOICE_CPU_THREADS", limits.cpu_threads.to_string())

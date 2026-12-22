@@ -506,6 +506,12 @@ def create_app(svc: FireVoice, token: Optional[str] = None, cors_origins: Option
         anything missing (ffmpeg, no engine installed)."""
         return svc.setup_report()
 
+    @app.get("/api/v1/system/connect", dependencies=deps, tags=["system"])
+    def system_connect():
+        """What an AI assistant has to run to use FireVoice as an MCP server: {"command", "args", "ready"}."""
+        from . import connect
+        return connect.command()
+
     @app.get("/api/v1/system/paths", dependencies=deps, tags=["system"])
     def system_paths():
         """Where the data folder, engine venvs, model weights and ffmpeg were found, and why (env var, settings.json,
@@ -2261,6 +2267,11 @@ def main(argv=None) -> int:
     if parent:
         _exit_with(parent, svc)
     app = create_app(svc, token=a.token, cors_origins=a.cors.split(",") if a.cors else None, loopback_only=local)
+    try:
+        from . import connect
+        connect.publish(a.port, bool(a.token or os.environ.get("FIREVOICE_API_KEY")))
+    except OSError as e:           # AI assistants cannot connect then; everything else works
+        print(f"could not set up the connector for AI assistants: {e}", file=sys.stderr, flush=True)
     engine = svc.default_engine
     print(f"FireVoice API on http://{a.host}:{a.port}  (docs: http://{a.host}:{a.port}/docs, default engine {name_of(engine) if engine else '?'})", flush=True)
     try:

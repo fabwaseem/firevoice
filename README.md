@@ -40,6 +40,7 @@ a desktop app that runs entirely on your own machine. Nothing you write or say i
 | **Sound and music** | Sound effects, ambience and music beds from a description. |
 | **Transcribe** | Speech to text with word timings, speaker labels and subtitles. |
 | **Projects** | Audiobooks, courses and series: chapters of paragraphs, each with its own takes; re-render only what changed. |
+| **AI assistants** | Claude, Cursor and others can speak, make audio files and transcribe with FireVoice, over MCP. |
 | **Private** | Everything runs on your computer. Updates are signed and checked before they install. |
 
 ## Screenshots
@@ -116,6 +117,9 @@ docs/         the developer guide and screenshots
 
 The local API is open to other programs too: anything that speaks HTTP can render speech, run jobs and read the
 history while FireVoice is running.
+
+AI assistants connect over MCP: Settings, AI assistants has the setup for Claude, Claude Code, Cursor, VS Code and Codex.
+They can then speak out loud, make audio files and transcribe recordings, on your computer only.
 
 ## Build from source
 

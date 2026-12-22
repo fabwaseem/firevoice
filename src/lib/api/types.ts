@@ -786,6 +786,14 @@ export interface DictationHistory {
   seconds: number;
 }
 
+/** What an AI assistant has to run to use FireVoice (an MCP server on standard input and output). */
+export interface ConnectCommand {
+  command: string;
+  args: string[];
+  /** false: the server's key was given by hand, so the assistant needs it as FIREVOICE_API_KEY */
+  ready: boolean;
+}
+
 /** The optional faster model for English dictation (without an NVIDIA card). */
 export interface FastSpeech {
   name: string;

@@ -77,7 +77,7 @@ function examples(base: string, token: string | null): Record<Example, string> {
   };
 }
 
-function CopyButton({ text, what, label }: { text: string; what: string; label?: string }) {
+export function CopyButton({ text, what, label }: { text: string; what: string; label?: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
