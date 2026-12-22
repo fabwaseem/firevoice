@@ -45,18 +45,17 @@ export function useBackendLifecycle() {
   }, [active]);
 
   // Talk to the engine this app started, where it actually listens (another port when 8787 was taken, or after a
-  // restart) and with its key; every request made without them is asked again.
+  // restart); every request made to the old address is asked again.
   const qc = useQueryClient();
   const port = info?.running ? info.port : null;
-  const token = info?.running ? (info.token ?? "") : null;
   useEffect(() => {
-    if (!active || port == null || token == null) return;
+    if (!active || port == null) return;
     const s = useSettings.getState();
     const serverUrl = `http://127.0.0.1:${port}`;
-    if (s.serverUrl === serverUrl && s.token === token) return;
-    s.set({ serverUrl, token });
+    if (s.serverUrl === serverUrl) return;
+    s.set({ serverUrl });
     void qc.invalidateQueries();
-  }, [active, port, token, qc]);
+  }, [active, port, qc]);
 
   // The engine answers again after it was unreachable (restarted after a crash, or started late): every page that
   // failed meanwhile loads again by itself, instead of showing "could not load" until the user presses Try again.

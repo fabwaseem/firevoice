@@ -198,7 +198,6 @@ export function useJob(id: string | null) {
 export function useJobFeed(onConnection?: (open: boolean) => void) {
   const qc = useQueryClient();
   const server = useSettings((s) => s.serverUrl);
-  const token = useSettings((s) => s.token);
   useEffect(() => {
     const unsub = subscribeJobEvents((e) => {
       const job = e.job;
@@ -231,7 +230,7 @@ export function useJobFeed(onConnection?: (open: boolean) => void) {
     }, onConnection);
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qc, server, token]);
+  }, [qc, server]);
 }
 
 // ---------------------------------------------------------------- mutations

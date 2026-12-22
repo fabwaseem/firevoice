@@ -78,7 +78,7 @@ export function ConnectSection() {
               {text}
             </pre>
             {!c.ready && (
-              <p className="mt-2.5 text-[12.5px] text-warn">This voice engine was started by hand with its own key. Give the assistant that key as FIREVOICE_API_KEY.</p>
+              <p className="mt-2.5 text-[12.5px] text-warn">This voice engine was started by hand with a key (--token). Give the assistant that key as FIREVOICE_API_KEY.</p>
             )}
             <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">
               Then ask, for example, “Read this summary out loud” or “Transcribe the recording on my desktop”. The assistant can read recordings you point it to, and save new files; it never replaces one.

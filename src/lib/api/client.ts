@@ -23,19 +23,6 @@ function base(): string {
   return normaliseServerUrl(useSettings.getState().serverUrl);
 }
 
-/** The Authorization header for the current token (empty when no token is set). */
-export function authHeaders(): Record<string, string> {
-  const t = useSettings.getState().token;
-  return t ? { Authorization: `Bearer ${t}` } : {};
-}
-
-/** Append ?token= for <audio src> and EventSource, which cannot send headers. */
-export function withToken(url: string): string {
-  const t = useSettings.getState().token;
-  if (!t) return url;
-  return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(t);
-}
-
 export function url(path: string, query?: Record<string, string | number | boolean | null | undefined>): string {
   let u: URL;
   try {
@@ -92,7 +79,7 @@ const QUICK_TIMEOUT = 8000;
 
 async function request<T>(path: string, init: RequestOptions = {}, query?: Record<string, string | number | boolean | null | undefined>): Promise<T> {
   const { timeoutMs, ...rest } = init;
-  const headers: Record<string, string> = { ...authHeaders(), ...((rest.headers as Record<string, string>) ?? {}) };
+  const headers: Record<string, string> = { ...((rest.headers as Record<string, string>) ?? {}) };
   if (rest.body && typeof rest.body === "string" && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
@@ -117,7 +104,7 @@ const json = (body: unknown) => JSON.stringify(body);
 /** The audio a render left at its audio_url (response "ref"), fetched as bytes: a long render sent as base64 inside
  * JSON had to be parsed and turned back into bytes on the thread that draws the window, freezing it for seconds. */
 async function resultBlob(path: string, signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(url(path), { headers: authHeaders(), signal });
+  const res = await fetch(url(path), { signal });
   if (!res.ok) throw await parseError(res);
   return res.blob();
 }
@@ -146,7 +133,7 @@ export const api = {
     const res = await fetch(url("/api/v1/sound"), {
       signal,
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: json({ format: "mp3", ...body }),
     });
     if (!res.ok) throw await parseError(res);
@@ -198,9 +185,9 @@ export const api = {
   voices: async (filters: { language?: string; gender?: string; kind?: string; tag?: string; q?: string } = {}) =>
     (await request<{ voices: Voice[] }>("/api/v1/voices", {}, filters)).voices,
   voice: (id: string) => request<Voice>(`/api/v1/voices/${encodeURIComponent(id)}`),
-  voiceAudioUrl: (id: string, style?: string) => withToken(url(`/api/v1/voices/${encodeURIComponent(id)}/audio`, { style })),
+  voiceAudioUrl: (id: string, style?: string) => url(`/api/v1/voices/${encodeURIComponent(id)}/audio`, { style }),
   /** the voice introducing itself; the server falls back to the reference clip when no preview was rendered */
-  voicePreviewUrl: (id: string) => withToken(url(`/api/v1/voices/${encodeURIComponent(id)}/preview`)),
+  voicePreviewUrl: (id: string) => url(`/api/v1/voices/${encodeURIComponent(id)}/preview`),
   voiceCollections: async () => (await request<{ collections: VoiceCollection[] }>("/api/v1/voices/collections")).collections,
   renderVoicePreview: (id: string) => request<Voice>(`/api/v1/voices/${encodeURIComponent(id)}/preview`, { method: "POST" }),
   addVoice: (form: FormData) => request<Voice>("/api/v1/voices", { method: "POST", body: form }),
@@ -228,7 +215,7 @@ export const api = {
     fd.append("mode", mode);
     fd.append("stem", stem);
     fd.append("format", "mp3");
-    const res = await fetch(url("/api/v1/audio/separate"), { method: "POST", headers: authHeaders(), body: fd });
+    const res = await fetch(url("/api/v1/audio/separate"), { method: "POST", body: fd });
     if (!res.ok) throw await parseError(res);
     return { blob: await res.blob(), historyId: res.headers.get("X-History-Id") };
   },
@@ -263,7 +250,7 @@ export const api = {
   tts: async (req: TTSRequest, signal?: AbortSignal) => {
     const res = await fetch(url("/api/v1/tts"), {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: json({ ...req, response: "audio" }),
       signal,
     });
@@ -289,7 +276,7 @@ export const api = {
   async *ttsStream(req: TTSRequest, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
     const res = await fetch(url("/api/v1/tts/stream"), {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: json(req),
       signal,
     });
@@ -352,7 +339,7 @@ export const api = {
     return { ...r, blob: await resultBlob(audio_url, signal) };
   },
   dialogueZip: async (body: Record<string, unknown>, signal?: AbortSignal) => {
-    const res = await fetch(url("/api/v1/dialogue"), { signal, method: "POST", body: json({ ...body, response: "zip" }), headers: { "Content-Type": "application/json", ...authHeaders() } });
+    const res = await fetch(url("/api/v1/dialogue"), { signal, method: "POST", body: json({ ...body, response: "zip" }), headers: { "Content-Type": "application/json" } });
     if (!res.ok) throw await parseError(res);
     return res.blob();
   },
@@ -368,7 +355,7 @@ export const api = {
     fd.append("file", file, name);
     fd.append("voice", voice);
     fd.append("format", "mp3");
-    const res = await fetch(url("/api/v1/voice-changer"), { method: "POST", body: fd, headers: authHeaders(), signal });
+    const res = await fetch(url("/api/v1/voice-changer"), { method: "POST", body: fd, signal });
     if (!res.ok) throw await parseError(res);
     return { blob: await res.blob(), duration: Number(res.headers.get("X-Duration") ?? 0), historyId: res.headers.get("X-History-Id") };
   },
@@ -381,13 +368,13 @@ export const api = {
     request<Voice>(`/api/v1/voices/${encodeURIComponent(id)}/styles/${encodeURIComponent(style)}`, { method: "DELETE" }),
   designCandidates: (body: { description: string; n?: number; engine?: string; text?: string }) =>
     request<DesignBatch>("/api/v1/voices/design/candidates", { method: "POST", body: json(body) }),
-  designCandidateUrl: (batch: string, n: number) => withToken(url(`/api/v1/voices/design/candidates/${batch}/${n}/audio`)),
+  designCandidateUrl: (batch: string, n: number) => url(`/api/v1/voices/design/candidates/${batch}/${n}/audio`),
   keepDesignCandidate: (batch: string, n: number, body: { name: string; gender?: string; language?: string }) =>
     request<Voice>(`/api/v1/voices/design/candidates/${batch}/${n}/keep`, { method: "POST", body: json(body) }),
 
   // ---- voice avatars
   voiceAvatarUrl: (v: { voice_id: string; avatar?: number | null } | null | undefined) =>
-    v?.avatar ? withToken(url(`/api/v1/voices/${encodeURIComponent(v.voice_id)}/avatar`, { v: v.avatar })) : null,
+    v?.avatar ? url(`/api/v1/voices/${encodeURIComponent(v.voice_id)}/avatar`, { v: v.avatar }) : null,
   setVoiceAvatar: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -407,20 +394,20 @@ export const api = {
     request<Project>(`/api/v1/projects/${encodeURIComponent(id)}/paragraphs/${encodeURIComponent(para)}/render`, { method: "POST", signal }),
   lockParagraph: (id: string, para: string, locked: boolean) =>
     request<Project>(`/api/v1/projects/${encodeURIComponent(id)}/paragraphs/${encodeURIComponent(para)}/lock`, { method: "POST", body: json({ locked }) }),
-  paragraphAudioUrl: (id: string, para: string) => withToken(url(`/api/v1/projects/${encodeURIComponent(id)}/paragraphs/${encodeURIComponent(para)}/audio`, { format: "mp3" })),
+  paragraphAudioUrl: (id: string, para: string) => url(`/api/v1/projects/${encodeURIComponent(id)}/paragraphs/${encodeURIComponent(para)}/audio`, { format: "mp3" }),
   chapterAudioUrl: (id: string, chapter: string) =>
-    withToken(url(`/api/v1/projects/${encodeURIComponent(id)}/export`, { format: "mp3", chapter, allow_missing: true })),
+    url(`/api/v1/projects/${encodeURIComponent(id)}/export`, { format: "mp3", chapter, allow_missing: true }),
   renderProject: (id: string, scope: "stale" | "all" = "stale", chapter?: string) =>
     request<Job>(`/api/v1/projects/${encodeURIComponent(id)}/render`, { method: "POST", body: json({ scope, chapter: chapter ?? null }) }),
   exportProject: async (id: string, format: string, master?: "audiobook" | null) => {
-    const res = await fetch(url(`/api/v1/projects/${encodeURIComponent(id)}/export`, { format, master: master ?? undefined }), { headers: authHeaders() });
+    const res = await fetch(url(`/api/v1/projects/${encodeURIComponent(id)}/export`, { format, master: master ?? undefined }));
     if (!res.ok) throw await parseError(res);
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `project.${format}`;
     return { blob: await res.blob(), name };
   },
   checkProject: (id: string, master?: "audiobook" | null) => request<AudiobookCheck>(`/api/v1/projects/${encodeURIComponent(id)}/check`, {}, { master: master ?? undefined }),
   projectBundle: async (id: string) => {
-    const res = await fetch(url(`/api/v1/projects/${encodeURIComponent(id)}/bundle`), { headers: authHeaders() });
+    const res = await fetch(url(`/api/v1/projects/${encodeURIComponent(id)}/bundle`));
     if (!res.ok) throw await parseError(res);
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "project.fvproject.zip";
     return { blob: await res.blob(), name };
@@ -452,11 +439,11 @@ export const api = {
   /** A playable URL for a history item's audio (speech items come from their kept render). */
   historyAudioUrl: (item: Pick<HistoryItem, "id" | "source">, stem = "audio", format = "mp3") =>
     item.source === "render"
-      ? withToken(url(`/api/v1/renders/${encodeURIComponent(item.id)}/audio`, { format }))
-      : withToken(url(`/api/v1/history/${encodeURIComponent(item.id)}/files/${encodeURIComponent(stem)}`, { format })),
+      ? url(`/api/v1/renders/${encodeURIComponent(item.id)}/audio`, { format })
+      : url(`/api/v1/history/${encodeURIComponent(item.id)}/files/${encodeURIComponent(stem)}`, { format }),
   historyFile: async (item: Pick<HistoryItem, "id" | "source">, stem = "audio", format = "mp3") => {
     const path = item.source === "render" ? `/api/v1/renders/${encodeURIComponent(item.id)}/audio` : `/api/v1/history/${encodeURIComponent(item.id)}/files/${encodeURIComponent(stem)}`;
-    const res = await fetch(url(path, { format }), { headers: authHeaders() });
+    const res = await fetch(url(path, { format }));
     if (!res.ok) throw await parseError(res);
     return res.blob();
   },
@@ -467,11 +454,11 @@ export const api = {
       : request<{ deleted: boolean }>(`/api/v1/history/${encodeURIComponent(item.id)}`, { method: "DELETE" }),
   keptRenderWords: (id: string) => request<{ words: WordTime[]; duration: number }>(`/api/v1/renders/${encodeURIComponent(id)}/words`),
   keptRenderAudio: async (id: string, format: string) => {
-    const res = await fetch(url(`/api/v1/renders/${encodeURIComponent(id)}/audio`, { format }), { headers: authHeaders() });
+    const res = await fetch(url(`/api/v1/renders/${encodeURIComponent(id)}/audio`, { format }));
     if (!res.ok) throw await parseError(res);
     return res.blob();
   },
-  takeAudioUrl: (id: string, index: number, n: number) => withToken(url(`/api/v1/renders/${encodeURIComponent(id)}/chunks/${index}/takes/${n}/audio`, { format: "mp3" })),
+  takeAudioUrl: (id: string, index: number, n: number) => url(`/api/v1/renders/${encodeURIComponent(id)}/chunks/${index}/takes/${n}/audio`, { format: "mp3" }),
   newTake: (id: string, index: number, seed?: number) =>
     request<KeptRender>(`/api/v1/renders/${encodeURIComponent(id)}/chunks/${index}/takes`, { method: "POST", body: json({ seed: seed ?? null }) }),
   chooseTake: (id: string, index: number, take: number) =>
@@ -485,16 +472,16 @@ export const api = {
   keptSubtitles: (id: string, format: "srt" | "vtt") => request<string>(`/api/v1/renders/${encodeURIComponent(id)}/subtitles`, {}, { format }),
   subtitles: (words: WordTime[], format: "srt" | "vtt") => request<string>("/api/v1/subtitles", { method: "POST", body: json({ words, format }) }),
 
-  jobAudioUrl: (id: string, download = false) => withToken(url(`/api/v1/jobs/${encodeURIComponent(id)}/audio`, { download: download ? "true" : undefined })),
-  jobFileUrl: (id: string, name: string) => withToken(url(`/api/v1/jobs/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`)),
+  jobAudioUrl: (id: string, download = false) => url(`/api/v1/jobs/${encodeURIComponent(id)}/audio`, { download: download ? "true" : undefined }),
+  jobFileUrl: (id: string, name: string) => url(`/api/v1/jobs/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
   jobFile: <T = unknown>(id: string, name: string) => request<T>(`/api/v1/jobs/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
-  jobEventsUrl: (since?: number) => withToken(url("/api/v1/jobs/events", { since })),
-  jobEventUrl: (id: string) => withToken(url(`/api/v1/jobs/${encodeURIComponent(id)}/events`)),
+  jobEventsUrl: (since?: number) => url("/api/v1/jobs/events", { since }),
+  jobEventUrl: (id: string) => url(`/api/v1/jobs/${encodeURIComponent(id)}/events`),
 };
 
 /** Fetch a server file with the auth header (for saving to disk or reading locally). */
 export async function fetchBlob(u: string, signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(u, { headers: authHeaders(), signal });
+  const res = await fetch(u, { signal });
   if (!res.ok) throw await parseError(res);
   return res.blob();
 }

@@ -99,7 +99,7 @@ class Call:
 
     def http(self, method, path, body=None, headers=None):
         """-> (headers, bytes) of FireVoice's answer; its own message when it says no."""
-        where, token = _connection()
+        where, token = _connection(), os.environ.get("FIREVOICE_API_KEY")      # only a server started by hand has a key
         conn = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=5)
         h = {**({"Authorization": f"Bearer {token}"} if token else {}), **(headers or {})}
         try:
@@ -123,7 +123,7 @@ class Call:
             if self.cancelled:
                 raise Stopped()
             if r.status == 401:
-                raise Problem("FireVoice did not accept the key. Ask the user to restart the FireVoice app, then try again.")
+                raise Problem("This FireVoice server was started with a key. Ask the user to give it to this connector as FIREVOICE_API_KEY.")
             if r.status >= 400:
                 try:
                     message = json.loads(data)["error"]["message"]
@@ -151,17 +151,16 @@ def _is_this_computer(host):
 
 
 def _connection():
-    """Where FireVoice answers and its key, read each time: both can change when the app is started again."""
+    """Where FireVoice answers, read each time: it can change when the app is started again."""
     try:
         c = json.loads((HERE / "connection.json").read_text(encoding="utf-8"))
         where = urllib.parse.urlsplit(c["url"])
         local = _is_this_computer(where.hostname or "")
-        token = os.environ.get("FIREVOICE_API_KEY") or (Path(c["token_file"]).read_text(encoding="utf-8").strip() if c.get("token_file") else "")
     except (OSError, ValueError, KeyError, TypeError):
         raise Problem(CLOSED)
-    if not local:                          # the key and the user's words never leave this computer
+    if not local:                          # the user's words never leave this computer
         raise Problem("FireVoice's connection file does not point to this computer. Ask the user to restart the FireVoice app.")
-    return where, token
+    return where
 
 
 # ------------------------------------------------------------------------------------------------ files and sound

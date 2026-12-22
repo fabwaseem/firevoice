@@ -236,6 +236,32 @@ def test_loopback_only_refuses_other_host_names(svc):
     assert TestClient(create_app(svc), base_url="http://firevoice.lan").get("/health").status_code == 200
 
 
+def test_web_pages_from_elsewhere_are_refused(svc):
+    """No token is needed on this computer, so a page from elsewhere is stopped by the Origin its browser sends."""
+    from starlette.websockets import WebSocketDisconnect
+    c = TestClient(create_app(svc, loopback_only=True), base_url="http://127.0.0.1:8787")
+    assert c.get("/api/v1/voices").status_code == 200                                          # a program: no Origin, no token
+    assert c.get("/api/v1/voices", headers={"Authorization": "Bearer an-old-one"}).status_code == 200    # scripts that still send one
+    for o in ("http://localhost:1420", "http://127.0.0.1:8787", "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
+        assert c.get("/api/v1/voices", headers={"Origin": o}).status_code == 200, o
+        with c.websocket_connect("/api/v1/tts/ws", headers={"host": "127.0.0.1", "Origin": o}):
+            pass
+    before = c.get("/api/v1/jobs").json()
+    for o in ("https://evil.example", "null", "", "http://localhost.evil.example", "http://127.0.0.1.evil.example", "https://evil.example/http://localhost",
+              "http://evil-tauri.localhost.example", "chrome-extension://abcdef"):
+        # what a page can send without asking first: a form post whose body happens to be JSON
+        r = c.post("/api/v1/jobs", content='{"kind": "tts", "payload": {"request": {"text": "hi"}}}', headers={"Origin": o, "Content-Type": "text/plain"})
+        assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden", o
+        for ws in ("/api/v1/tts/ws", "/api/v1/dictate", "/api/v1/wake"):
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect(ws, headers={"host": "127.0.0.1", "Origin": o}):
+                    pass
+    assert c.get("/api/v1/jobs").json() == before
+    page = TestClient(create_app(svc, loopback_only=True, cors_origins=["https://mine.example"]), base_url="http://127.0.0.1:8787")
+    assert page.get("/api/v1/voices", headers={"Origin": "https://mine.example"}).status_code == 200      # --cors
+    assert page.get("/api/v1/voices", headers={"Origin": "https://evil.example"}).status_code == 403
+
+
 def test_host_name_parsing():
     from firevoice.server import _host_name
     assert _host_name("127.0.0.1:8787") == "127.0.0.1"

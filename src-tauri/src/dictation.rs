@@ -71,7 +71,6 @@ pub struct Config {
     #[ts(type = "Record<string, unknown>")]
     pub extra: serde_json::Value,
     pub server: String,
-    pub token: String,
 }
 
 impl Default for Config {
@@ -96,7 +95,6 @@ impl Default for Config {
             wake: false,
             extra: serde_json::Value::Null,
             server: "http://127.0.0.1:8787".into(),
-            token: String::new(),
         }
     }
 }
@@ -813,14 +811,14 @@ fn grab_selection() -> String {
 
 // ---------------------------------------------------------------------------------------------- one dictation
 
-fn ws_url(server: &str, token: &str, route: &str) -> String {
+fn ws_url(server: &str, route: &str) -> String {
     let base = server.trim_end_matches('/');
     let base = if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
     } else {
         format!("ws://{}", base.strip_prefix("http://").unwrap_or(base))
     };
-    if token.is_empty() { format!("{base}/api/v1/{route}") } else { format!("{base}/api/v1/{route}?token={token}") }
+    format!("{base}/api/v1/{route}")
 }
 
 #[derive(Deserialize, Debug)]
@@ -870,7 +868,7 @@ async fn run(
     };
     let _mic = StopMic { flag: mic_stop.clone(), armed: true };
 
-    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, &cfg.token, "dictate")))
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, "dictate")))
         .await
         .map_err(|_| engine_down.to_string())?
         .map_err(|e| {
@@ -1267,7 +1265,7 @@ fn ensure_wake(app: &AppHandle) {
 /// streamed until the phrase is heard. -> the open microphone and what followed the phrase, or None when told to quit.
 async fn listen_for_wake(app: &AppHandle, quit: &Arc<AtomicBool>) -> Result<Option<Handoff>, String> {
     let cfg = lock(&app.state::<Dictation>().config).clone();
-    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, &cfg.token, "wake")))
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(4), tokio_tungstenite::connect_async(ws_url(&cfg.server, "wake")))
         .await
         .map_err(|_| "the voice engine did not answer".to_string())?
         .map_err(|e| format!("the voice engine is not reachable ({e})"))?;
@@ -1387,8 +1385,8 @@ pub fn dictation_configure(app: AppHandle, st: State<Dictation>, config: Config)
     }
     let restart_wake = {
         let old = lock(&st.config);
-        (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server, &old.token)
-            != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server, &config.token)
+        (old.enabled, old.wake, &old.mic, old.boost_quiet, &old.server)
+            != (config.enabled, config.wake, &config.mic, config.boost_quiet, &config.server)
     };
     sync_guide_window(&app, config.spotlight);
     *lock(&st.config) = config;

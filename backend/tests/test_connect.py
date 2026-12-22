@@ -35,7 +35,7 @@ class _FireVoice(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.seen.append((self.path, self.headers, body))
-        if self.headers.get("Authorization") != "Bearer sesame":
+        if self.server.key and self.headers.get("Authorization") != f"Bearer {self.server.key}":
             return self._say(401, b"{}")
         if self.path == "/api/v1/stt":
             return self._say(200, json.dumps({"text": "hello there", "words": [
@@ -76,12 +76,10 @@ class Assistant:
 @pytest.fixture()
 def fv(tmp_path, monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), _FireVoice)
-    server.seen, server.gone, server.waiting = [], [], threading.Event()
+    server.seen, server.gone, server.waiting, server.key = [], [], threading.Event(), None
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    (tmp_path / "key").write_text("sesame\n", encoding="utf-8")
     monkeypatch.setenv("FIREVOICE_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("FIREVOICE_TOKEN_FILE", str(tmp_path / "key"))
-    connect.publish(server.server_address[1], True)
+    connect.publish(server.server_address[1], False)
     yield server
     server.shutdown()
     server.server_close()
@@ -180,13 +178,22 @@ def test_when_firevoice_is_closed_or_elsewhere(fv, bot, tmp_path):
     f.write_text(json.dumps({**good, "url": "http://127.0.0.1:9"}), encoding="utf-8")
     text, bad = bot.call("list_voices")
     assert bad and "open the FireVoice app" in text
-    f.write_text(json.dumps({**good, "url": "http://example.com"}), encoding="utf-8")      # the key goes nowhere else
+    f.write_text(json.dumps({**good, "url": "http://example.com"}), encoding="utf-8")      # what is said goes nowhere else
     assert "does not point to this computer" in bot.call("list_voices")[0]
     f.unlink()
     assert "not running" in bot.call("list_voices")[0]
 
 
-def test_the_key_is_not_in_what_assistants_get(fv):
+def test_no_key_is_needed_unless_the_server_was_given_one(fv, bot):
     c = connect.command()
     assert c["ready"] and Path(c["args"][-1]).exists()
-    assert "sesame" not in json.dumps(c) + (connect.folder() / "connection.json").read_text(encoding="utf-8")
+    assert not bot.call("create_audio", text="hi")[1] and fv.seen[-1][1].get("Authorization") is None
+    fv.key = "sesame"
+    connect.publish(fv.server_address[1], True)
+    assert not connect.command()["ready"]
+    text, bad = bot.call("create_audio", text="hi")
+    assert bad and "FIREVOICE_API_KEY" in text
+    a = Assistant({**os.environ, "FIREVOICE_API_KEY": "sesame", "USERPROFILE": str(connect.folder()), "HOME": str(connect.folder())})
+    assert not a.call("create_audio", text="hi")[1]
+    a.p.stdin.close()
+    assert a.p.wait(timeout=10) == 0

@@ -29,7 +29,7 @@ export function JobRow({
   const isPlaying = usePlayer((s) => s.playing && s.track?.id === job.id);
   const Icon = KIND_ICON[job.kind] ?? AudioLines;
   const title = jobTitle(job);
-  // window.open does nothing useful in the desktop webview (or leaks a token-bearing URL to the browser): fetch the
+  // window.open does nothing useful in the desktop webview: fetch the
   // file and save it through the system save dialog instead
   const download = async () => {
     try {

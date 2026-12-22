@@ -790,7 +790,7 @@ export interface DictationHistory {
 export interface ConnectCommand {
   command: string;
   args: string[];
-  /** false: the server's key was given by hand, so the assistant needs it as FIREVOICE_API_KEY */
+  /** false: the server was started by hand with a key, so the assistant needs it as FIREVOICE_API_KEY */
   ready: boolean;
 }
 

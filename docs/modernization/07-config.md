@@ -33,7 +33,6 @@ over the old file. On Unix the folder is flushed too. A crash at any moment leav
 | `<app config>/cloud.json` (account, encrypted secrets) | Temp file and rename, no flush, mode set after writing | `write_atomic_private` |
 | `<app config>/cloud-queue.json` | Plain write | `write_atomic` |
 | `<runtime>/installed.json` (the "runtime is complete" marker) | Plain write: a crash could leave half a marker | `write_atomic` |
-| `<app local data>/api-token` | Plain write (mode 600 on Unix) | `write_atomic_private` |
 
 The UI's own preferences (theme, Speak defaults) stay in the window's storage. The API server's settings stay in the
 data folder, under the server's own rules. The crash report is still a plain write, because it is written inside the

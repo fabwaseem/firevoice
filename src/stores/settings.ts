@@ -7,7 +7,6 @@ export type Theme = "system" | "light" | "dark";
 
 export interface Settings {
   serverUrl: string;
-  token: string;
   theme: Theme;
   /** Default output format for Speak renders */
   format: "mp3" | "wav" | "flac" | "ogg" | "opus" | "m4a";
@@ -25,7 +24,6 @@ export interface Settings {
   /** The guided tour of the app was finished or closed */
   tourDone: boolean;
   setServerUrl: (v: string) => void;
-  setToken: (v: string) => void;
   setTheme: (v: Theme) => void;
   set: (patch: Partial<Settings>) => void;
 }
@@ -58,7 +56,6 @@ export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       serverUrl: DEFAULT_SERVER,
-      token: "",
       // light unless the person picks Dark or System in Settings
       theme: "light",
       format: "mp3",
@@ -70,7 +67,6 @@ export const useSettings = create<Settings>()(
       setupMusic: true,
       tourDone: false,
       setServerUrl: (serverUrl) => set({ serverUrl: normaliseServerUrl(serverUrl) }),
-      setToken: (token) => set({ token }),
       setTheme: (theme) => set({ theme }),
       set: (patch) => set(patch.serverUrl !== undefined ? { ...patch, serverUrl: normaliseServerUrl(patch.serverUrl) } : patch),
     }),
@@ -85,19 +81,17 @@ export const useSettings = create<Settings>()(
         if (version < 2 && p.theme === "system") return { ...p, theme: "light" as Theme } as Settings;
         return p as Settings;
       },
-      // the engine's address and key come from the app each launch (useBackendLifecycle): the key is never stored here
-      partialize: ({ token: _token, ...rest }) => rest,
       // a bad address saved by an older version must not break the app on launch
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
-        // the app always runs and talks to its own engine (older versions let you point it elsewhere or add a key)
+        // the app always runs and talks to its own engine (older versions let you point it elsewhere)
         let format = p.format;
         try {
           if (!format || !AUDIO_FORMATS.includes(format)) format = current.format;
         } catch {
           // never lose the saved settings over a check: a failed load keeps the defaults and writes them back
         }
-        return { ...current, ...p, format: format ?? current.format, serverUrl: DEFAULT_SERVER, token: "", manageBackend: true };
+        return { ...current, ...p, format: format ?? current.format, serverUrl: DEFAULT_SERVER, manageBackend: true };
       },
     },
   ),

@@ -23,7 +23,7 @@ export function systemLanguages(): string[] {
 }
 
 export const dictation = {
-  configure: (config: DictationConfig, server: string, token: string) => {
+  configure: (config: DictationConfig, server: string) => {
     const shell: DictationShellConfig = {
       enabled: config.enabled,
       hotkey: config.hotkey,
@@ -46,7 +46,6 @@ export const dictation = {
       // the computer's own language list: a hint for automatic language when no languages are listed
       extra: { polish: config.polish, styles: config.styles, languages: config.languages, language_hints: systemLanguages(), translate_to: config.translateTo || null },
       server,
-      token,
     };
     return call<DictationStatus>("dictation_configure", { config: shell });
   },

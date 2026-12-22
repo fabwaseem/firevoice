@@ -10,6 +10,12 @@ This milestone fixes the two critical findings of the assessment ([01-assessment
 
 ## What the app does now
 
+> **Changed on 2026-12-23: no key on this computer.** The desktop app no longer makes or sends an access token, so scripts and
+> AI assistants can call the API as it is. What the token did against web pages is done by the server itself: on a loopback
+> address it refuses every request whose `Origin` is not this computer or the app's own window (403), next to the `Host`
+> check. What is no longer covered: other programs, and other accounts signed in on the same computer, can use the API.
+> A server on a network address still needs `--token`. The rows and checks about the token below describe how it was.
+
 | Concern | Behaviour | Where |
 |---|---|---|
 | Access token | The shell makes a random 256-bit token once per installation and keeps it in `api-token` in the app's local data folder. On Unix the file is mode 0600. A missing or damaged file gets a new token. | `src-tauri/src/supervise.rs` |

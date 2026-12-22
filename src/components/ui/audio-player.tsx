@@ -1,6 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Download, Pause, Play, Volume2, VolumeX } from "@/components/icons";
-import { authHeaders } from "@/lib/api/client";
 import { usePlayer } from "@/stores/player";
 import { cn, fmtTime } from "@/lib/utils";
 
@@ -20,7 +19,7 @@ function loadWave(src: string): Promise<Wave | null> {
   if (!p) {
     p = (async () => {
       try {
-        const r = await fetch(src, { headers: src.startsWith("blob:") || src.startsWith("data:") ? {} : authHeaders() });
+        const r = await fetch(src);
         if (!r.ok) return null;
         // a very long file (an hour of an upload) would take over a gigabyte to decode just to draw bars: keep the stand-in
         const size = Number(r.headers.get("content-length") || 0);

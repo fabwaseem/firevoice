@@ -16,7 +16,6 @@ import { useSettings } from "@/stores/settings";
 export function useDictationBridge() {
   const config = useDictation((s) => s.config);
   const server = useSettings((s) => s.serverUrl);
-  const token = useSettings((s) => s.token);
   const online = useHealth().isSuccess;
   const qc = useQueryClient();
   useAutoAssistant();
@@ -27,7 +26,7 @@ export function useDictationBridge() {
     let stale = false;
     const configure = () =>
       dictation
-        .configure(config, server, token)
+        .configure(config, server)
         .then((s) => !stale && useDictationLive.getState().set({ hotkeyError: s.hotkey_error, hotkeyFree: s.hotkey_free }))
         .catch((e) => console.error("dictation: configure failed", e));
     void configure();
@@ -41,18 +40,16 @@ export function useDictationBridge() {
       stale = true;
       window.removeEventListener("focus", again);
     };
-  }, [config, server, token]);
+  }, [config, server]);
 
   // the speech model, loaded before it is needed: the first dictation then starts at once
   useEffect(() => {
     if (!config.enabled || !online) return;
     const c = new AbortController();
     const q = new URLSearchParams({ language: config.language || "auto", languages: (config.languages ?? []).join(",") });
-    fetch(`${server}/api/v1/dictate/warm?${q}`, { method: "POST", signal: c.signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined }).catch(
-      () => {},
-    );
+    fetch(`${server}/api/v1/dictate/warm?${q}`, { method: "POST", signal: c.signal }).catch(() => {});
     return () => c.abort();
-  }, [config.enabled, config.language, config.languages, online, server, token]);
+  }, [config.enabled, config.language, config.languages, online, server]);
 
   // the writing assistant, loaded before the first polished dictation (only when it is installed and wanted)
   const wantsAssistant = config.enabled && online && ((config.polish && config.mode === "onstop") || !!config.commandHotkey);

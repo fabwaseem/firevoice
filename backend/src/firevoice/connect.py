@@ -6,7 +6,7 @@ answers, and run by the plain Python under FireVoice's environment, not by the e
 running for days, and must not hold open what an update of FireVoice replaces. (It ships as .txt because a release build
 compiles every .py of the package.)
 
-What goes into the assistant's settings is only that command. The key stays where the desktop app keeps it.
+What goes into the assistant's settings is only that command: programs on this computer need no key.
 """
 from __future__ import annotations
 
@@ -37,18 +37,17 @@ def _write(f: Path, text: str) -> None:
 def publish(port: int, needs_key: bool) -> None:
     """Put the connector in place and note where this server answers (called when the server starts)."""
     from . import __version__
-    key = os.environ.get("FIREVOICE_TOKEN_FILE") if needs_key else None
     _write(script(), Path(__file__).with_name("connector.txt").read_text(encoding="utf-8"))
-    _write(folder() / "connection.json", json.dumps({"url": f"http://127.0.0.1:{port}", "token_file": key or None, "version": __version__}))
+    _write(folder() / "connection.json", json.dumps({"url": f"http://127.0.0.1:{port}", "needs_key": needs_key, "version": __version__}))
 
 
 def command() -> dict:
-    """What an assistant has to run: {"command", "args", "ready"}. ready is False when the server's key was given by hand
-    (not by the desktop app): the assistant then needs it as FIREVOICE_API_KEY."""
+    """What an assistant has to run: {"command", "args", "ready"}. ready is False when the server was started by hand with
+    a key (--token): the assistant then needs it as FIREVOICE_API_KEY."""
     try:
         c = json.loads((folder() / "connection.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         c = {}
     python = getattr(sys, "_base_executable", None) or sys.executable
     return {"command": str(python), "args": ["-I", "-X", "utf8", str(script())],
-            "ready": script().exists() and bool(c) and (bool(c.get("token_file")) or not os.environ.get("FIREVOICE_API_KEY"))}
+            "ready": script().exists() and bool(c) and not c.get("needs_key")}
