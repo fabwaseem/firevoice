@@ -1,6 +1,6 @@
 import { Plus, X } from "@/components/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { api } from "@/lib/api/client";
 import { systemLanguages } from "@/lib/dictation";
 import { SPEECH_LANGUAGES, speechLanguageName } from "@/lib/speechLanguages";
@@ -19,7 +19,13 @@ export function DictationLanguages() {
   for (const h of recent.data?.items ?? []) {
     if (h.language && (h.language_chosen || (h.language_p ?? 0) >= 0.8) && !seen.includes(h.language)) seen.push(h.language);
   }
-  const suggestions = [...seen, ...systemLanguages()].filter((c, i, a) => known.has(c) && a.indexOf(c) === i && !mine.includes(c)).slice(0, 5);
+  // Urdu or Hindi was heard, and nobody said which of the two scripts to write it in: ask, instead of guessing
+  const askScript = auto && seen.some((c) => c === "ur" || c === "hi") && !mine.includes("ur") && !mine.includes("hi");
+  const pickScript = (c: string) => {
+    const others = [...mine, ...seen, ...systemLanguages()].filter((x) => known.has(x) && x !== "ur" && x !== "hi");
+    set({ languages: [...new Set([...others, c])] });
+  };
+  const suggestions = [...seen, ...systemLanguages()].filter((c, i, a) => known.has(c) && a.indexOf(c) === i && !mine.includes(c) && !(askScript && (c === "ur" || c === "hi"))).slice(0, 5);
 
   return (
     <div className="space-y-3">
@@ -80,6 +86,15 @@ export function DictationLanguages() {
             </div>
           ) : (
             <p className="mt-1.5 text-[12px] text-faint">None yet: every language the speech model knows is possible, which makes a wrong guess likelier.</p>
+          )}
+          {askScript && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-info-soft px-3 py-2 text-[12.5px] text-info">
+              <span>Urdu and Hindi sound almost the same. Which do you write?</span>
+              <span className="flex gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => pickScript("ur")}>Urdu · اردو</Button>
+                <Button size="sm" variant="outline" onClick={() => pickScript("hi")}>Hindi · हिन्दी</Button>
+              </span>
+            </div>
           )}
           {suggestions.length > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

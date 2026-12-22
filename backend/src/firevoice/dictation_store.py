@@ -22,8 +22,8 @@ MAX_RULES = 500
 MAX_SNIPPET = 4000
 HISTORY_KEEP = 20000
 PROFILE_P = 0.8              # a detected language teaches the profile only when the detector was at least this sure
-# ...and never one of a group of spoken siblings (Urdu and Hindi): which of them was written is a choice, not something
-# the detector heard, and a first pick must not become a habit
+# ...and of a group of spoken siblings (Urdu and Hindi) which one was written is a guess, not something the detector
+# heard: it takes a clear majority of them, never a first pick, to become a habit (see language_profile)
 from .dictation import SIBLINGS as _SIBLINGS  # noqa: E402
 _SIBLING_CODES = {c for g in _SIBLINGS for c in g}         # entries; the oldest go first past this
 
@@ -299,13 +299,24 @@ class DictationStore:
         with self._lock:
             rows = self._all()[-last:]
         counts: dict[str, int] = {}
+        guessed: dict[str, int] = {}         # siblings, as they were written without the speaker choosing
         for r in rows:
             c = r.get("language")
             # only what is certain teaches: a language the speaker chose, or one the detector was sure of (a wrong
             # guess on a short clip must not become a habit)
-            sure = r.get("language_chosen") or ((r.get("language_p") or 0) >= PROFILE_P and c not in _SIBLING_CODES)
+            sure = r.get("language_chosen") or (r.get("language_p") or 0) >= PROFILE_P
             if c and sure and r.get("words", 0) >= 2:
-                counts[c] = counts.get(c, 0) + 1
+                into = guessed if c in _SIBLING_CODES and not r.get("language_chosen") else counts
+                into[c] = into.get(c, 0) + 1
+        for group in _SIBLINGS:
+            n = {c: guessed[c] for c in group if c in guessed}
+            if not n:
+                continue
+            chosen = [c for c in group if c in counts]
+            most = max(n, key=n.get)
+            mine = max(chosen, key=counts.get) if chosen else most if n[most] >= 2 and 2 * n[most] > sum(n.values()) else None
+            if mine:                         # however each was written, it was the same spoken language
+                counts[mine] = counts.get(mine, 0) + sum(n.values())
         n = sum(counts.values())
         return {c: k / n for c, k in counts.items()} if n else {}
 

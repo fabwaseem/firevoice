@@ -258,6 +258,13 @@ def weights_ok(folder: str) -> bool:
     return w.exists() and any(w.glob("*")) and not any(".cache" not in f.parts for f in w.rglob("*.incomplete"))
 
 
+# What each engine's model files take, in GB (from the model pages, 2026-12). For choosing and for telling the person
+# before anything is downloaded; an install asks the page itself.
+WEIGHTS_GB = {"voxcpm2": 5.0, "qwen3-tts": 4.5, "qwen3-tts-design": 4.5, "dots": 5.2, "maya1": 6.7, "omnivoice": 3.3, "f5": 1.4, "kokoro": 0.4,
+              "audioldm2": 4.5, "musicgen": 2.4, "chatterbox-turbo": 4.0, "chatterbox": 3.2, "chatterbox-vc": 1.1, "indextts2": 5.9,
+              "indextts25": 5.5, "ming": 3.0, "moss": 17.6}
+
+
 def _repo_size(repo: str, revision: Optional[str] = None, skip: list = (), allow: list = ()) -> Optional[int]:
     try:
         from fnmatch import fnmatch

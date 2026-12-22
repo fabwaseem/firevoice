@@ -4,4 +4,8 @@ export type DictationStatus = { enabled: boolean, hotkey: string,
 /**
  * why the hotkey could not be registered (another program has it, or it is not a valid combination)
  */
-hotkey_error: string | null, active: boolean, };
+hotkey_error: string | null, 
+/**
+ * when the key combination is taken: one that is free, to offer instead
+ */
+hotkey_free: string | null, active: boolean, };

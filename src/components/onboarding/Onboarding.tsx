@@ -1,3 +1,5 @@
+import { isMac } from "@/lib/platform";
+import { HotkeyTaken } from "@/components/dictation/HotkeyTaken";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Check, Compass, Cpu, FileText, HardDrive, Keyboard, Loader2, Lock, Mic, Play, Rocket, RotateCw,
@@ -196,7 +198,7 @@ function WelcomeHero({ onStart }: { onStart: () => void }) {
           Get started
         </Button>
         <p className="flex items-center gap-1.5 text-[12.5px] text-faint">
-          <Lock className="size-3.5" /> The first setup downloads a few GB, about 10 minutes. Nothing you make ever leaves this computer.
+          <Lock className="size-3.5" /> The first setup downloads several GB, once. Nothing you make ever leaves this computer.
         </p>
         {status && (
           <p className="onb-in flex items-center gap-2 rounded-full bg-surface/70 px-3 py-1 text-[12px] text-muted backdrop-blur-sm">
@@ -369,6 +371,8 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
     );
   }
 
+  // no Mac and no computer without an NVIDIA card uses its graphics card: do not promise it
+  const onCpu = isMac || !!info?.cpu_only;
   // needs setup: what it is, then one button
   return (
     <>
@@ -378,8 +382,10 @@ export function SetupPanel({ onReady, updating }: { onReady?: () => void; updati
       </StepHeader>
       <div className="space-y-2.5">
         {[
-          { icon: HardDrive, title: "About 100 MB to start", text: "The rest (up to 4 GB) downloads in the background while you continue." },
-          { icon: Cpu, title: "Uses your graphics card", text: "That's what makes voices fast and natural." },
+          { icon: HardDrive, title: "About 100 MB to start", text: `The rest downloads right after. In all it takes about ${onCpu ? "6 GB" : "12 to 18 GB"} of disk space.` },
+          onCpu
+            ? { icon: Cpu, title: "Runs on your processor", text: "FireVoice picks a voice engine light enough for this computer." }
+            : { icon: Cpu, title: "Uses your graphics card", text: "That's what makes voices fast and natural." },
           { icon: Lock, title: "Stays on this computer", text: "Your voices, scripts and recordings are never uploaded." },
         ].map((r) => (
           <div key={r.title} className="flex items-center gap-3.5 rounded-2xl border border-line bg-surface px-4 py-3.5">
@@ -657,7 +663,7 @@ function DictationStep({ onNext, onBack }: { onNext: () => void; onBack: () => v
                 )}
               />
               {live.phase === "error" && live.message && <p className="mt-2 text-[12.5px] text-bad">{live.message}</p>}
-              {live.hotkeyError && <p className="mt-2 text-[12.5px] text-warn">{live.hotkeyError}</p>}
+              <HotkeyTaken className="mt-2" />
             </>
           )}
         </div>

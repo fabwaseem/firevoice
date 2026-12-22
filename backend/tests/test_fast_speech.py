@@ -110,7 +110,8 @@ def test_service_uses_it_when_installed_and_there_is_memory(svc, monkeypatch):
     assert svc.dictation_aligner("en", None) is en
 
 
-def test_suits():
+def test_suits(monkeypatch):
+    monkeypatch.setattr(F, "installed", lambda: False)       # not what this computer happens to have
     assert not F.suits({"accelerator": "cuda", "ram_gb": 32})[0]
     assert not F.suits({"accelerator": "none", "ram_gb": 6})[0]
     assert F.suits({"accelerator": "none", "ram_gb": 7.8, "disk_free_gb": 50}) == (True, "")

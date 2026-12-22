@@ -2585,13 +2585,15 @@ class FireVoice:
         # the engine that runs fast enough and sounds best on THIS computer (hardware.py), with the next best ones
         best, rest = hardware.choose(hw, [e for e in engines.values()])
         rec, alts = pick(best), [pick(e) for e in rest]
+        lib = voicepack.status(self.voices.root)
+        disk = hardware.setup_disk(hw, best or {"name": hardware.FALLBACK}, 0 if lib.get("installed") else lib.get("bytes") or 0)
         ff = paths.ffmpeg()
         problems = []
         if not ff:
             problems.append("ffmpeg not found: install it, or set its path in settings")
         if not any(e.get("ready") for n, e in engines.items() if n != "null"):
             problems.append("no engine is installed yet")
-        return {"gpu": g or None, "vram_gb": vram, "hardware": hw, "library": voicepack.status(self.voices.root), "recommended": rec, "alternatives": alts, "ffmpeg": ff,
+        return {"gpu": g or None, "vram_gb": vram, "hardware": hw, "library": lib, "setup_disk": disk, "recommended": rec, "alternatives": alts, "ffmpeg": ff,
                 "voices": len(self.voices.list()), "ready_engines": sorted(n for n, e in engines.items() if e.get("ready") and n != "null"),
                 "problems": problems}
 

@@ -42,6 +42,8 @@ export interface FirstRunSetup {
   engine: EnginePick | null;
   hardware: Hardware | null;
   library: VoiceLibraryStatus | null;
+  /** what the setup adds to the disk, as it was when it started (GB, 10^9 bytes); and whether that fits */
+  disk: { needs: number; fits: boolean } | null;
   retry: () => void;
 }
 
@@ -64,8 +66,14 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
 
   // ---- the engine for this computer: picked once, kept for the whole run (disk space shrinks as things download)
   const [engine, setEngine] = useState<EnginePick | null>(null);
+  const [disk, setDisk] = useState<FirstRunSetup["disk"]>(null);
   useEffect(() => {
-    if (enabled && !engine && report.data?.recommended) setEngine(report.data.recommended);
+    if (!enabled || engine || !report.data?.recommended) return;
+    setEngine(report.data.recommended);
+    const needs = report.data.setup_disk?.total ?? 0;
+    const free = report.data.hardware.disk_free_gb;
+    // measured once, before the downloads: afterwards the free space already has part of them taken off
+    setDisk((d) => d ?? (needs >= 0.5 ? { needs, fits: free == null || needs + 1 <= free } : null));
   }, [enabled, engine, report.data]);
 
   // ---- voices (a server job; starts as soon as the engine of the app answers, alongside the downloads)
@@ -239,6 +247,7 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
       modelStarted.current = false;
       setModelError(null);
       setModelJobId(null);
+      setDisk(null);
       setEngine(null); // pick again: the disk may have more room now
       void qc.invalidateQueries({ queryKey: ["setup-report"] });
     } else if (id === "load") {
@@ -248,5 +257,5 @@ export function useFirstRunSetup(enabled: boolean): FirstRunSetup {
     }
   }, [failed?.id, qc]);
 
-  return { phases, progress: Math.min(1, progress), etaSeconds, done, failed, engine, hardware, library, retry };
+  return { phases, progress: Math.min(1, progress), etaSeconds, done, failed, engine, hardware, library, disk, retry };
 }

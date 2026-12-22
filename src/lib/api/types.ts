@@ -165,6 +165,8 @@ export interface SetupReport {
   vram_gb: number | null;
   hardware: Hardware;
   library: VoiceLibraryStatus;
+  /** what finishing the first setup still adds to the disk, in GB (10^9 bytes) */
+  setup_disk?: { runtime: number; engine: number; speech: number; voices: number; total: number };
   recommended: EnginePick;
   alternatives: EnginePick[];
   ffmpeg: string | null;

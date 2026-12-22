@@ -25,7 +25,7 @@ function noGpuLabel(others: { name: string; vendor: string | null }[] | undefine
  * in 2^30, so a "64 GB" computer would read "66 GB" here and "62 GB" there. Shown the way the rest of the app shows it. */
 const toGib = (decimalGb: number) => (decimalGb * 1e9) / 2 ** 30;
 
-const gpuName =(n: string | null) => (n ? n.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "") : null);
+const gpuName = (n: string | null) => (n ? n.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "") : null);
 
 /** The whole setup in one place: what was found on this computer, what it needs, and how far each part is. Nothing
  * here can be skipped: when it is done the next step opens by itself, and FireVoice is ready to render. */
@@ -50,7 +50,7 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
       <StepHeader eyebrow="Set up" title={fr.done ? "All set" : fr.progress > 0.85 ? "Almost ready" : "Setting up FireVoice for your computer"}>
         {fr.done
           ? "FireVoice is ready: your first voice is one click away."
-          : "FireVoice downloads what your computer needs, once, so everything works the moment you finish. You can leave this open."}
+          : "FireVoice downloads what your computer needs, once, so everything works the moment you finish. If you close it, it carries on where it stopped the next time."}
       </StepHeader>
 
       {hw && (
@@ -65,6 +65,12 @@ export function SetupStep({ onReady }: { onReady: () => void }) {
                 {hw.disk_free_gb != null ? <span className="font-normal text-muted">, {toGib(hw.disk_free_gb).toFixed(0)} GB free on disk</span> : null}
               </div>
               {fr.engine?.reason && <p className="mt-0.5 leading-relaxed text-muted">{fr.engine.reason}</p>}
+              {fr.disk && !fr.done && (
+                <p className={cn("mt-1 leading-relaxed", fr.disk.fits ? "text-muted" : "text-warn")}>
+                  The setup takes about {Math.max(1, Math.round(toGib(fr.disk.needs)))} GB of disk space.
+                  {!fr.disk.fits && " That is more than is free: make some room, or it will stop part way."}
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -25,12 +25,21 @@ export function useDictationBridge() {
   useEffect(() => {
     if (!inTauri()) return;
     let stale = false;
-    dictation
-      .configure(config, server, token)
-      .then((s) => !stale && useDictationLive.getState().set({ hotkeyError: s.hotkey_error }))
-      .catch((e) => console.error("dictation: configure failed", e));
+    const configure = () =>
+      dictation
+        .configure(config, server, token)
+        .then((s) => !stale && useDictationLive.getState().set({ hotkeyError: s.hotkey_error, hotkeyFree: s.hotkey_free }))
+        .catch((e) => console.error("dictation: configure failed", e));
+    void configure();
+    // the keys were taken by another program: try again when the person comes back, it may have been closed since
+    const again = () => {
+      const live = useDictationLive.getState();
+      if (live.hotkeyError && (live.phase === "idle" || live.phase === "error")) void configure();
+    };
+    window.addEventListener("focus", again);
     return () => {
       stale = true;
+      window.removeEventListener("focus", again);
     };
   }, [config, server, token]);
 
